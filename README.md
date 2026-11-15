@@ -420,6 +420,14 @@ Filtering: NYSED data covers all of NY State; the loader filters to NYC public s
 | `nysed_hs_grad` | HS × year × subgroup × cohort | 2024, 2025 | 4-yr / 5-yr / 6-yr / Combined cohort grad rates |
 | `nysed_hs_cccr` | HS × year × subgroup | 2024, 2025 | College/Career/Civic Readiness index + level (1–4) |
 
+**What NYSED's `YEAR` means differs by table** (SRC2025 ReadMe, April 2026). The SQLite keeps the raw `YEAR`; the service layer turns it into `ay` + `school_year` (the school year the value *describes*) and keeps the raw value as `report_year`. No service-layer model exposes a bare `year` for NYSED rows.
+
+| Tables | ReadMe definition | `ay` | `report_year` 2025 → `school_year` |
+|---|---|---|---|
+| chronic, expenditures, inexp_teachers, out_of_cert, hs_cccr | "School Year (2025 for 2024-25)"; CCCR is the cohort that entered grade 9 in 2021-22 | `YEAR − 1` | 2024-25 |
+| essa_status, essa_subgroup | The designation computed from the card's results, applied the *next* school year (NYSED's Feb 2026 "2025-26 determinations" match our YEAR-2025 rows: no new TSI schools) | `YEAR` | 2025-26 |
+| hs_grad | Cohort "as of June 30th of the year prior to the reporting year", graduates counted "as of August 31st" of that year | `YEAR − 2` | 2023-24 (`outcome_as_of` "August 2024", 4-Year `cohort_entry_year` 2020) |
+
 (Plus 8 additional NYSED tables — Annual EM ELA/Math/Science, Annual Regents, Total Cohort Regents, Accountability Levels, Institution Grouping — extracted to feathers and ready to use, but not currently surfaced on the school page since the older nycschools versions of these still drive the existing exam tables.)
 
 #### Suppression and types

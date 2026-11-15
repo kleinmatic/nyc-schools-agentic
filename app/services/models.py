@@ -203,21 +203,26 @@ class HsDirectoryInfo(BaseModel):
 
 class EssaStatus(BaseModel):
     """Top-line ESSA accountability designation for a single year."""
-    year: int
+    ay: int  # fall year of the school year the designation APPLIES to (= NYSED YEAR)
+    school_year: str  # "2025-26" — the designation computed from the 2024-25 report card
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     overall_status: str  # "Local Support and Improvement" | "TSI" | "ATSI" | "CSI"
 
 
 class SubgroupStatus(BaseModel):
     """ESSA accountability designation for one demographic subgroup-year."""
-    year: int
+    ay: int  # fall year of the school year the designation APPLIES to (= NYSED YEAR)
+    school_year: str  # "2025-26" — the designation computed from the 2024-25 report card
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     school_type: Optional[str] = None  # "EM" or "HS"
     subgroup: str
     overall_status: str
 
 
 class ChronicAbsenteeismRow(BaseModel):
-    year: int  # NYSED's SPRING year: 2025 = SY 2024-25. NOT the fall-year `ay`.
-    school_year: Optional[str] = None  # "2024-25" — use this to name the year
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     level: Optional[str] = None  # "EM" | "HS"
     subgroup: str
     enrollment: Optional[int] = None
@@ -226,7 +231,9 @@ class ChronicAbsenteeismRow(BaseModel):
 
 
 class ExpenditureYear(BaseModel):
-    year: int
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     pupil_count: Optional[int] = None
     federal_total: Optional[float] = None
     state_local_total: Optional[float] = None
@@ -237,7 +244,9 @@ class ExpenditureYear(BaseModel):
 
 
 class TeacherQualityYear(BaseModel):
-    year: int
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     num_teachers: Optional[int] = None
     num_inexp_teachers: Optional[int] = None
     pct_inexp_teachers: Optional[float] = None  # fraction in [0, 1]
@@ -247,14 +256,20 @@ class TeacherQualityYear(BaseModel):
 
 
 class OutOfCertYear(BaseModel):
-    year: int
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     num_teachers: Optional[int] = None
     num_out_of_cert: Optional[int] = None
     pct_out_of_cert: Optional[float] = None  # fraction in [0, 1]
 
 
 class GraduationRow(BaseModel):
-    year: int
+    ay: int  # fall year of the school year the cohort finished (report_year - 2)
+    school_year: str  # "2023-24" for a report_year-2025 row
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
+    cohort_entry_year: Optional[int] = None  # fall the cohort entered grade 9; None for "Combined"
+    outcome_as_of: str  # "August 2024" — NYSED counts graduates through Aug 31 of the year before the report
     subgroup: str
     cohort: str  # "4-Year" | "5-Year" | "6-Year" | "Combined"
     cohort_count: Optional[int] = None
@@ -264,7 +279,9 @@ class GraduationRow(BaseModel):
 
 class CccrRow(BaseModel):
     """College/Career/Civic Readiness — HS accountability indicator."""
-    year: int
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     subgroup: str
     cohort_size: Optional[int] = None
     index_score: Optional[float] = None
@@ -284,7 +301,11 @@ class NysedReport(BaseModel):
 
 
 class SwdGradOutcome(BaseModel):
-    year: int
+    ay: int  # fall year of the school year the cohort finished (report_year - 2)
+    school_year: str  # "2023-24" for a report_year-2025 row
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
+    cohort_entry_year: Optional[int] = None  # fall the cohort entered grade 9; None for "Combined"
+    outcome_as_of: str  # "August 2024" — NYSED counts graduates through Aug 31 of the year before the report
     cohort: str                            # "4-Year" | "5-Year" | "6-Year"
     cohort_count: Optional[int] = None     # SWD N — the denominator
     grad_count: Optional[int] = None
@@ -293,8 +314,9 @@ class SwdGradOutcome(BaseModel):
 
 
 class SwdChronicOutcome(BaseModel):
-    year: int  # NYSED's SPRING year: 2025 = SY 2024-25. NOT the fall-year `ay`.
-    school_year: Optional[str] = None  # "2024-25"
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     enrollment: Optional[int] = None
     absent_count: Optional[int] = None
     absent_rate: Optional[float] = None    # fraction in [0, 1]
@@ -306,14 +328,18 @@ class SwdCccrOutcome(BaseModel):
     is a NYSED-weighted count (Advanced Regents > Regents > local > IEP,
     with AP/IB/CTE/biliteracy bonuses); `level` is the 1-4 accountability
     band assigned to that index."""
-    year: int
+    ay: int  # fall year of the school year the value describes (2024 = SY 2024-25)
+    school_year: str  # "2024-25" — the same, as a label
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     cohort_size: Optional[int] = None
     index_score: Optional[float] = None
     level: Optional[int] = None            # 1-4 (4 highest)
 
 
 class SwdEssaOutcome(BaseModel):
-    year: int
+    ay: int  # fall year of the school year the designation APPLIES to (= NYSED YEAR)
+    school_year: str  # "2025-26" — the designation computed from the 2024-25 report card
+    report_year: int  # NYSED's raw YEAR: the report-card release (2025 = the 2024-25 card)
     school_type: Optional[str] = None      # "EM" | "HS"
     overall_status: str
 

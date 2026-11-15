@@ -273,7 +273,7 @@ def test_school_includes_nysed_essa_status():
     assert len(statuses) >= 1
     # Each status row has a year and a non-empty status text.
     for s in statuses:
-        assert s.year >= 2024
+        assert s.report_year >= 2024
         assert s.overall_status
 
 
@@ -302,13 +302,13 @@ def test_high_school_includes_grad_rate_and_cccr():
     assert detail is not None and detail.nysed is not None
     grad_4yr_all = next(
         (r.grad_rate for r in detail.nysed.hs_graduation
-         if r.year == 2025 and r.subgroup == "All Students" and r.cohort == "4-Year"),
+         if r.report_year == 2025 and r.subgroup == "All Students" and r.cohort == "4-Year"),
         None,
     )
     assert grad_4yr_all and 0.5 < grad_4yr_all <= 1.0
     cccr_all = next(
         ((r.index_score, r.level) for r in detail.nysed.hs_cccr
-         if r.year == 2025 and r.subgroup == "All Students"),
+         if r.report_year == 2025 and r.subgroup == "All Students"),
         None,
     )
     assert cccr_all is not None
@@ -775,15 +775,88 @@ def test_number_in_dbn_finds_a_school_with_no_number_in_its_name():
 
 # ----- NYSED year labels and peer-extreme DBNs (2026-11-13) -----
 
-def test_chronic_rows_carry_a_school_year_label():
-    """NYSED's YEAR is the spring year (2025 = SY 2024-25); everything
-    else here is the fall-year `ay`. An agent read year 2025 as AY 2025.
-    The rows keep `year` and add an unambiguous `school_year`."""
-    from app.services.schools import get_school
-    rows = get_school("84K536").nysed.chronic_absenteeism
-    assert rows
-    for r in rows:
-        assert r.school_year == f"{r.year - 1}-{r.year % 100:02d}"
+def _nysed_report_for_midwood():
+    detail = get_school("22K405")  # Midwood HS: every NYSED table has rows
+    assert detail is not None and detail.nysed is not None
+    return detail.nysed
+
+
+def test_nysed_rows_drop_year_for_ay_school_year_and_report_year():
+    """NYSED's YEAR is a spring-year reporting label (2025 = the 2024-25
+    report card); every other year in this app is the fall-year `ay`. An
+    agent read year 2025 as AY 2025, and a spending table mixed the two
+    conventions in one answer. The rows now carry the fall-year `ay` of
+    the school year the value describes, a `school_year` label, and the
+    raw NYSED `report_year`. The ambiguous `year` field is gone."""
+    ny = _nysed_report_for_midwood()
+    tables = [
+        ny.essa_status, ny.essa_status_by_subgroup, ny.chronic_absenteeism,
+        ny.expenditures, ny.teacher_quality, ny.out_of_cert,
+        ny.hs_graduation, ny.hs_cccr,
+    ]
+    for rows in tables:
+        assert rows
+        for r in rows:
+            assert "year" not in type(r).model_fields, type(r).__name__
+            assert r.report_year in (2024, 2025)
+            assert r.school_year == f"{r.ay}-{(r.ay + 1) % 100:02d}"
+
+
+def test_nysed_school_year_tables_describe_the_report_cards_own_year():
+    """Per the SRC2025 ReadMe, YEAR is "School Year (2025 for 2024-25)" for
+    chronic absenteeism, expenditures, teacher experience, out-of-cert,
+    and CCCR (the cohort that entered grade 9 in 2021-22). ay = YEAR - 1."""
+    ny = _nysed_report_for_midwood()
+    for rows in (ny.chronic_absenteeism, ny.expenditures, ny.teacher_quality,
+                 ny.out_of_cert, ny.hs_cccr):
+        for r in rows:
+            assert r.ay == r.report_year - 1
+    latest = max(ny.expenditures, key=lambda r: r.ay)
+    assert (latest.report_year, latest.ay, latest.school_year) == (2025, 2024, "2024-25")
+
+
+def test_essa_status_is_dated_by_the_year_the_designation_applies_to():
+    """The 2024-25 report card carries the designation computed FROM its
+    results, which applies during the NEXT school year: NYSED released the
+    2025-26 determinations in February 2026, and our YEAR-2025 rows match
+    them (no new TSI schools, as NYSED announced). So ay = YEAR here."""
+    ny = _nysed_report_for_midwood()
+    for r in ny.essa_status + ny.essa_status_by_subgroup:
+        assert r.ay == r.report_year
+    latest = max(ny.essa_status, key=lambda r: r.ay)
+    assert (latest.report_year, latest.school_year) == (2025, "2025-26")
+
+
+def test_graduation_rows_name_the_outcome_year_and_the_entering_cohort():
+    """ReadMe: graduation cohorts are "as of June 30th of the year prior to
+    the reporting year", graduates counted "as of August 31st of the year
+    prior". A YEAR-2025 4-Year row is the class that entered grade 9 in
+    fall 2020 and finished SY 2023-24, counted through August 2024."""
+    ny = _nysed_report_for_midwood()
+    four = next(r for r in ny.hs_graduation
+                if r.report_year == 2025 and r.cohort == "4-Year" and r.subgroup == "All Students")
+    assert (four.ay, four.school_year) == (2023, "2023-24")
+    assert four.cohort_entry_year == 2020
+    assert four.outcome_as_of == "August 2024"
+    five = next(r for r in ny.hs_graduation if r.report_year == 2025 and r.cohort == "5-Year")
+    six = next(r for r in ny.hs_graduation if r.report_year == 2025 and r.cohort == "6-Year")
+    combined = next(r for r in ny.hs_graduation if r.report_year == 2025 and r.cohort == "Combined")
+    assert (five.cohort_entry_year, six.cohort_entry_year) == (2019, 2018)
+    assert combined.cohort_entry_year is None
+    assert combined.ay == 2023
+
+
+def test_swd_outcomes_carry_the_same_year_fields():
+    swd = school_swd_outcomes("22K405")
+    assert swd is not None
+    grad = swd.graduation[0]
+    assert (grad.report_year, grad.ay, grad.school_year, grad.outcome_as_of) == (2025, 2023, "2023-24", "August 2024")
+    assert "year" not in type(grad).model_fields
+    ca = swd.chronic_absenteeism
+    assert (ca.report_year, ca.ay, ca.school_year) == (2025, 2024, "2024-25")
+    assert "year" not in type(ca).model_fields
+    assert (swd.cccr.report_year, swd.cccr.ay, swd.cccr.school_year) == (2025, 2024, "2024-25")
+    assert (swd.essa_status.report_year, swd.essa_status.ay, swd.essa_status.school_year) == (2025, 2025, "2025-26")
 
 
 def test_chronic_peer_rank_names_its_year_and_its_extremes_are_dbns():

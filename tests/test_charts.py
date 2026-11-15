@@ -122,3 +122,19 @@ def test_homepage_nta_map_payload_is_inline_weight():
     can ride inline in the homepage HTML without blowing up page weight."""
     s = json.dumps(homepage_nta_map(), separators=(",", ":"))
     assert len(s) < 250_000
+
+
+def test_school_page_nysed_dot_plots_label_the_year_the_data_describes():
+    """The grad dot plot said "2024-25 cohort" for a YEAR-2025 row that is
+    the class counted through August 2024; chronic said the same year
+    correctly. Both labels now come from the rows' own school_year."""
+    from app.services.schools import get_school
+    from app.web.charts import chronic_subgroup_dots, grad_subgroup_dots
+    ny = get_school("22K405").nysed
+    grad = grad_subgroup_dots(ny.hs_graduation)
+    assert grad["report_year"] == 2025
+    assert grad["year_label"] == "2023-24"
+    assert grad["cohort_entry_year"] == 2020
+    chronic = chronic_subgroup_dots(ny.chronic_absenteeism)
+    assert chronic["report_year"] == 2025
+    assert chronic["year_label"] == "2024-25"

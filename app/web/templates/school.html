@@ -446,7 +446,7 @@
       {% set ca = swd.chronic_absenteeism %}
       {% set ca_ctx = swd.cohort_context.get('swd_chronic_absent_rate') %}
       <div>
-        {{ card_label("SWD chronic absent (" ~ ca.year ~ ")") }}
+        {{ card_label("SWD chronic absent (" ~ ca.school_year ~ ")") }}
         {% if ca.suppressed %}{{ card_value('<span class="text-slate-300">Suppressed</span>'|safe) }}{% else %}{{ card_value(pct(ca.absent_rate)) }}{% endif %}
         {% if ca.enrollment is not none %}<div class="text-xs text-slate-500 mt-0.5">N = {{ "{:,}".format(ca.enrollment) }}</div>{% endif %}
         {% if ca_ctx %}<div class="text-xs text-slate-500 mt-0.5">Rank {{ ca_ctx.rank }} of {{ ca_ctx.cohort_size }} · cohort median {{ "%.1f%%"|format(ca_ctx.cohort_median * 100) }}</div>{% endif %}
@@ -455,7 +455,7 @@
     {% if swd.cccr %}
       {% set c = swd.cccr %}
       <div>
-        {{ card_label(term("CCCR", "College/Career/Civic Readiness — a NYSED accountability indicator weighting graduates by credential earned (Advanced Regents > Regents > local > IEP, with bonuses for AP/IB/CTE/biliteracy seal).") ~ " level (" ~ c.year ~ ")") }}
+        {{ card_label(term("CCCR", "College/Career/Civic Readiness — a NYSED accountability indicator weighting graduates by credential earned (Advanced Regents > Regents > local > IEP, with bonuses for AP/IB/CTE/biliteracy seal).") ~ " level (" ~ c.school_year ~ ")") }}
         {% if c.level is not none %}{{ card_value(c.level ~ " of 4") }}{% else %}{{ card_value('<span class="text-slate-300">N/A</span>'|safe) }}{% endif %}
         {% if c.cohort_size is not none %}<div class="text-xs text-slate-500 mt-0.5">N = {{ "{:,}".format(c.cohort_size) }}</div>{% endif %}
       </div>
@@ -463,7 +463,7 @@
     {% if swd.essa_status %}
       {% set e = swd.essa_status %}
       <div class="sm:col-span-2">
-        {{ card_label(term("ESSA", "Every Student Succeeds Act — the federal education accountability law. NYSED computes a designation per subgroup annually.") ~ " status (" ~ e.year ~ ")") }}
+        {{ card_label(term("ESSA", "Every Student Succeeds Act — the federal education accountability law. NYSED computes a designation per subgroup annually.") ~ " status (" ~ e.school_year ~ ")") }}
         {{ card_value(e.overall_status) }}
       </div>
     {% endif %}
@@ -471,7 +471,7 @@
 
   {% if swd.graduation %}
   <div class="bg-white border border-slate-200 rounded-lg p-5 mb-4">
-    <h3 class="text-base font-medium mb-3">SWD Graduation Rate ({{ swd.graduation[0].year }} Cohort)</h3>
+    <h3 class="text-base font-medium mb-3">SWD Graduation Rate ({{ swd.graduation[0].school_year }}, Through {{ swd.graduation[0].outcome_as_of }})</h3>
     <table class="w-full text-sm">
       <thead class="text-xs text-slate-500 uppercase tracking-wide border-b border-slate-200">
         <tr>
@@ -728,7 +728,7 @@
   <figure class="bg-white border border-slate-200 rounded-lg p-4 m-0 mb-2">
     <figcaption class="text-xs text-slate-500 mb-2">
       <span class="font-medium text-slate-700">Who Graduates on Time, by Group</span> —
-      4-year cohort graduation rate per student group, {{ grad_dots.year_label }} cohort.
+      4-year graduation rate per student group for the class that entered grade 9 in fall {{ grad_dots.cohort_entry_year }}, counted through {{ grad_dots.outcome_as_of }} (SY {{ grad_dots.year_label }}).
       The amber line marks the school-wide All Students rate.
       Groups NYSED suppresses for privacy appear only in the table below.
     </figcaption>
@@ -785,9 +785,9 @@
       <tbody class="divide-y divide-slate-100">
         {% for r in ny.hs_graduation %}
         <tr class="{% if r.subgroup == 'All Students' and r.cohort == '4-Year' %}bg-slate-50 font-medium{% endif %}">
-          <td class="px-4 py-2 font-mono text-xs">{{ r.year }}</td>
+          <td class="px-4 py-2 font-mono text-xs">{{ r.school_year }}</td>
           <td class="px-4 py-2">{{ r.subgroup }}</td>
-          <td class="px-4 py-2">{{ r.cohort }}</td>
+          <td class="px-4 py-2">{{ r.cohort }}{% if r.cohort_entry_year %} <span class="text-slate-400">({{ r.cohort_entry_year }} cohort)</span>{% endif %}</td>
           <td class="px-4 py-2 text-right">{{ num(r.cohort_count) }}</td>
           <td class="px-4 py-2 text-right">{{ num(r.grad_count) }}</td>
           <td class="px-4 py-2 text-right">{{ pct(r.grad_rate) }}</td>
@@ -822,7 +822,7 @@
       <tbody class="divide-y divide-slate-100">
         {% for r in ny.hs_cccr %}
         <tr class="{% if r.subgroup == 'All Students' %}bg-slate-50 font-medium{% endif %}">
-          <td class="px-4 py-2 font-mono text-xs">{{ r.year }}</td>
+          <td class="px-4 py-2 font-mono text-xs">{{ r.school_year }}</td>
           <td class="px-4 py-2">{{ r.subgroup }}</td>
           <td class="px-4 py-2 text-right">{{ num(r.cohort_size) }}</td>
           <td class="px-4 py-2 text-right">{% if r.index_score is not none %}{{ "%.1f"|format(r.index_score) }}{% else %}—{% endif %}</td>
@@ -849,7 +849,7 @@
     <figcaption class="text-xs text-slate-500 mb-2">
       <span class="font-medium text-slate-700">Who Misses School, by Group</span> —
       share of each student group chronically absent (missing ≥10% of enrolled days),
-      {{ chronic_dots.year - 1 }}-{{ "%02d"|format(chronic_dots.year % 100) }}. The amber line marks the school-wide All Students rate.
+      {{ chronic_dots.year_label }}. The amber line marks the school-wide All Students rate.
       Groups NYSED suppresses for privacy appear only in the table below.
     </figcaption>
     <div id="chronic-dots"></div>
@@ -914,7 +914,7 @@
       <tbody class="divide-y divide-slate-100">
         {% for r in ny.chronic_absenteeism %}
         <tr class="{% if r.subgroup == 'All Students' %}bg-slate-50 font-medium{% endif %}">
-          <td class="px-4 py-2 font-mono text-xs">{{ r.year }}</td>
+          <td class="px-4 py-2 font-mono text-xs">{{ r.school_year }}</td>
           <td class="px-4 py-2 text-xs">{% if r.level %}{{ r.level }}{% else %}<span class="text-slate-300">N/A</span>{% endif %}</td>
           <td class="px-4 py-2">{{ r.subgroup }}</td>
           <td class="px-4 py-2 text-right">{{ num(r.enrollment) }}</td>
@@ -954,7 +954,7 @@
     {% for s_row in ny.essa_status %}
       {% set is_flagged = "Local Support" not in s_row.overall_status %}
       <div class="flex items-baseline gap-4 py-1">
-        <dt class="text-slate-500 font-mono text-xs w-20">{{ s_row.year }}-{{ "%02d"|format((s_row.year+1) % 100) }}</dt>
+        <dt class="text-slate-500 font-mono text-xs w-20">{{ s_row.school_year }}</dt>
         <dd class="font-medium {% if is_flagged %}text-amber-700{% endif %}">
           {{ s_row.overall_status }}
           {% if is_flagged %}<span class="ml-2 inline-block text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">flagged</span>{% endif %}
@@ -968,7 +968,7 @@
       <h3 class="font-medium text-amber-900 mb-2">Subgroups flagged</h3>
       <ul class="list-disc list-inside text-amber-800 space-y-1">
         {% for sg in flagged_subgroups %}
-          <li>{{ sg.year }}-{{ "%02d"|format((sg.year+1) % 100) }}{% if sg.school_type %} ({{ sg.school_type }}){% endif %}: <strong>{{ sg.subgroup }}</strong> — {{ sg.overall_status }}</li>
+          <li>{{ sg.school_year }}{% if sg.school_type %} ({{ sg.school_type }}){% endif %}: <strong>{{ sg.subgroup }}</strong> — {{ sg.overall_status }}</li>
         {% endfor %}
       </ul>
     </div>
@@ -1328,7 +1328,7 @@
         <tbody class="divide-y divide-slate-100">
           {% for e in ny.expenditures %}
           <tr>
-            <td class="py-1 font-mono text-xs">{{ e.year }}</td>
+            <td class="py-1 font-mono text-xs">{{ e.school_year }}</td>
             <td class="py-1 text-right">{{ num(e.pupil_count) }}</td>
             <td class="py-1 text-right">{{ money(e.per_pupil_federal) }}</td>
             <td class="py-1 text-right">{{ money(e.per_pupil_state_local) }}</td>
@@ -1354,9 +1354,9 @@
         </thead>
         <tbody class="divide-y divide-slate-100">
           {% for tq in ny.teacher_quality %}
-          {% set oc = (ny.out_of_cert | selectattr("year", "eq", tq.year) | list)[0] if (ny.out_of_cert | selectattr("year", "eq", tq.year) | list) else none %}
+          {% set oc = (ny.out_of_cert | selectattr("ay", "eq", tq.ay) | list)[0] if (ny.out_of_cert | selectattr("ay", "eq", tq.ay) | list) else none %}
           <tr>
-            <td class="py-1 font-mono text-xs">{{ tq.year }}</td>
+            <td class="py-1 font-mono text-xs">{{ tq.school_year }}</td>
             <td class="py-1 text-right">{{ num(tq.num_teachers) }}</td>
             <td class="py-1 text-right">{{ pct(tq.pct_inexp_teachers) }}</td>
             <td class="py-1 text-right">{% if oc %}{{ pct(oc.pct_out_of_cert) }}{% else %}<span class="text-slate-300">N/A</span>{% endif %}</td>

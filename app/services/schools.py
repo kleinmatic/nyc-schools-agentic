@@ -769,7 +769,7 @@ def _essa_status_for(beds: str) -> list[EssaStatus]:
     rows = df[df["ENTITY_CD"] == beds].sort_values("YEAR")
     return [
         EssaStatus(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_nysed_years(r.get("YEAR"), "designation"),
             overall_status=_opt_str(r.get("OVERALL_STATUS")) or "Unknown",
         )
         for _, r in rows.iterrows()
@@ -782,7 +782,7 @@ def _essa_subgroup_for(beds: str) -> list[SubgroupStatus]:
     rows = df[df["ENTITY_CD"] == beds].sort_values(["YEAR", "SUBGROUP_NAME"])
     return [
         SubgroupStatus(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_nysed_years(r.get("YEAR"), "designation"),
             school_type=_opt_str(r.get("SCHOOL_TYPE")),
             subgroup=_opt_str(r.get("SUBGROUP_NAME")) or "Unknown",
             overall_status=_opt_str(r.get("OVERALL_STATUS")) or "Unknown",
@@ -796,8 +796,7 @@ def _chronic_for(beds: str) -> list[ChronicAbsenteeismRow]:
     rows = df[df["ENTITY_CD"] == beds].sort_values(["YEAR", "LEVEL", "SUBGROUP_NAME"])
     return [
         ChronicAbsenteeismRow(
-            year=_opt_int(r.get("YEAR")) or 0,
-            school_year=_nysed_school_year(r.get("YEAR")),
+            **_nysed_years(r.get("YEAR")),
             level=_opt_str(r.get("LEVEL")),
             subgroup=_opt_str(r.get("SUBGROUP_NAME")) or "Unknown",
             enrollment=_opt_int(r.get("ENROLLMENT")),
@@ -814,7 +813,7 @@ def _expenditures_for(beds: str) -> list[ExpenditureYear]:
     rows = df[df["ENTITY_CD"] == beds].sort_values("YEAR")
     return [
         ExpenditureYear(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_nysed_years(r.get("YEAR")),
             pupil_count=_opt_int(r.get("PUPIL_COUNT_TOT")),
             federal_total=_opt_float(r.get("FEDERAL_EXP")),
             state_local_total=_opt_float(r.get("STATE_LOCAL_EXP")),
@@ -832,7 +831,7 @@ def _teacher_quality_for(beds: str) -> list[TeacherQualityYear]:
     rows = df[df["ENTITY_CD"] == beds].sort_values("YEAR")
     return [
         TeacherQualityYear(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_nysed_years(r.get("YEAR")),
             num_teachers=_opt_int(r.get("NUM_TEACH")),
             num_inexp_teachers=_opt_int(r.get("NUM_TEACH_INEXP")),
             pct_inexp_teachers=_opt_pct(r.get("PER_TEACH_INEXP")),
@@ -849,7 +848,7 @@ def _out_of_cert_for(beds: str) -> list[OutOfCertYear]:
     rows = df[df["ENTITY_CD"] == beds].sort_values("YEAR")
     return [
         OutOfCertYear(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_nysed_years(r.get("YEAR")),
             num_teachers=_opt_int(r.get("NUM_TEACH_OC")),
             num_out_of_cert=_opt_int(r.get("NUM_OUT_CERT")),
             pct_out_of_cert=_opt_pct(r.get("PER_OUT_CERT")),
@@ -863,7 +862,7 @@ def _hs_grad_for(beds: str) -> list[GraduationRow]:
     rows = df[df["ENTITY_CD"] == beds].sort_values(["YEAR", "SUBGROUP_NAME", "COHORT"])
     return [
         GraduationRow(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_grad_years(r.get("YEAR"), _opt_str(r.get("COHORT"))),
             subgroup=_opt_str(r.get("SUBGROUP_NAME")) or "Unknown",
             cohort=_opt_str(r.get("COHORT")) or "Unknown",
             cohort_count=_opt_int(r.get("COHORT_COUNT")),
@@ -879,7 +878,7 @@ def _hs_cccr_for(beds: str) -> list[CccrRow]:
     rows = df[df["ENTITY_CD"] == beds].sort_values(["YEAR", "SUBGROUP_NAME"])
     return [
         CccrRow(
-            year=_opt_int(r.get("YEAR")) or 0,
+            **_nysed_years(r.get("YEAR")),
             subgroup=_opt_str(r.get("SUBGROUP_NAME")) or "Unknown",
             cohort_size=_opt_int(r.get("COHORT")),
             index_score=_opt_float(r.get("INDEX")),
@@ -971,11 +970,50 @@ def _rank_in_cohort(
     return idx[0] + 1, len(sorted_), float(val), sorted_.iloc[0], sorted_.iloc[-1]
 
 
+def _ay_label(ay: int) -> str:
+    return f"{ay}-{(ay + 1) % 100:02d}"
+
+
+def _nysed_years(year, kind: str = "school_year") -> dict:
+    """Year fields for a NYSED row. NYSED's YEAR is the report-card release
+    year (2025 = the 2024-25 card); every other year in this app is the
+    fall-year `ay`. What the card's YEAR describes differs by table (SRC
+    ReadMe, April 2026):
+      school_year  — chronic absenteeism, expenditures, teacher experience,
+                     out-of-cert, CCCR: "School Year (2025 for 2024-25)".
+                     ay = YEAR - 1.
+      designation  — ESSA accountability status: computed FROM the card's
+                     results and applied the NEXT school year (the 2025-26
+                     determinations of Feb 2026 match our YEAR-2025 rows).
+                     ay = YEAR.
+      graduation   — cohorts "as of June 30th of the year prior to the
+                     reporting year", graduates counted through August 31
+                     of that year. A YEAR-2025 row finished SY 2023-24.
+                     ay = YEAR - 2.
+    """
+    y = _opt_int(year) or 0
+    offset = {"school_year": -1, "designation": 0, "graduation": -2}[kind]
+    ay = y + offset
+    return {"ay": ay, "school_year": _ay_label(ay), "report_year": y}
+
+
+_GRAD_COHORT_LENGTH = {"4-Year": 4, "5-Year": 5, "6-Year": 6}
+
+
+def _grad_years(year, cohort: Optional[str]) -> dict:
+    """Graduation year fields plus the entering cohort ("2020" for the
+    4-Year cohort on the 2025 card) and NYSED's as-of date."""
+    out = _nysed_years(year, "graduation")
+    length = _GRAD_COHORT_LENGTH.get(cohort or "")
+    out["cohort_entry_year"] = out["report_year"] - 1 - length if length else None
+    out["outcome_as_of"] = f"August {out['report_year'] - 1}"
+    return out
+
+
 def _nysed_school_year(year) -> Optional[str]:
-    """NYSED's YEAR is the SPRING year: 2025 → '2024-25'. Every other year
-    in this app is the fall-year `ay`, so NYSED rows carry this label."""
+    """'2024-25' for a chronic-absenteeism / school-year table YEAR."""
     y = _opt_int(year)
-    return f"{y - 1}-{y % 100:02d}" if y else None
+    return _nysed_years(y, "school_year")["school_year"] if y else None
 
 
 def _dbn_for_beds(beds: str) -> str:
@@ -1240,7 +1278,7 @@ def _swd_grad_for(beds: str) -> list[SwdGradOutcome]:
         rate = _opt_pct(r.get("GRAD_RATE"))
         cohort_count = _opt_int(r.get("COHORT_COUNT"))
         out.append(SwdGradOutcome(
-            year=latest_year,
+            **_grad_years(latest_year, cohort),
             cohort=cohort,
             cohort_count=cohort_count,
             grad_count=_opt_int(r.get("GRAD_COUNT")),
@@ -1261,8 +1299,7 @@ def _swd_chronic_for(beds: str) -> Optional[SwdChronicOutcome]:
     enrollment = _opt_int(r.get("ENROLLMENT"))
     rate = _opt_pct(r.get("ABSENT_RATE"))
     return SwdChronicOutcome(
-        year=latest_year,
-        school_year=_nysed_school_year(latest_year),
+        **_nysed_years(latest_year),
         enrollment=enrollment,
         absent_count=_opt_int(r.get("ABSENT_COUNT")),
         absent_rate=rate,
@@ -1278,7 +1315,7 @@ def _swd_cccr_for(beds: str) -> Optional[SwdCccrOutcome]:
     latest_year = int(rows["YEAR"].astype(int).max())
     r = rows[rows["YEAR"].astype(int) == latest_year].iloc[0]
     return SwdCccrOutcome(
-        year=latest_year,
+        **_nysed_years(latest_year),
         cohort_size=_opt_int(r.get("COHORT")),
         index_score=_opt_float(r.get("INDEX")),
         level=_opt_int(r.get("LEVEL")),
@@ -1434,7 +1471,7 @@ def _swd_essa_for(beds: str) -> Optional[SwdEssaOutcome]:
     if not status:
         return None
     return SwdEssaOutcome(
-        year=latest_year,
+        **_nysed_years(latest_year, "designation"),
         school_type=_opt_str(r.get("SCHOOL_TYPE")),
         overall_status=status,
     )

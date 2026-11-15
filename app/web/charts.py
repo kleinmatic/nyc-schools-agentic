@@ -220,11 +220,12 @@ def chronic_subgroup_dots(rows: list[ChronicAbsenteeismRow]) -> dict:
     non-suppressed subgroups exist (a plot would add nothing)."""
     if not rows:
         return {}
-    latest = max(r.year for r in rows)
+    latest = max(r.report_year for r in rows)
+    latest_rows = [r for r in rows if r.report_year == latest]
     dots: list[dict] = []
     all_students: dict[str, float] = {}
-    for r in rows:
-        if r.year != latest or r.absent_rate is None:
+    for r in latest_rows:
+        if r.absent_rate is None:
             continue
         level = r.level or ""
         if r.subgroup == "All Students":
@@ -239,7 +240,9 @@ def chronic_subgroup_dots(rows: list[ChronicAbsenteeismRow]) -> dict:
     if len(dots) < 2:
         return {}
     return {
-        "year": latest,
+        "report_year": latest,
+        "ay": latest_rows[0].ay,
+        "year_label": latest_rows[0].school_year,
         "dots": dots,
         "all_students": [
             {"level": lvl, "rate": rate} for lvl, rate in sorted(all_students.items())
@@ -259,12 +262,11 @@ def grad_subgroup_dots(rows: list[GraduationRow]) -> dict:
     four_year = [r for r in rows if r.cohort == "4-Year" and r.grad_rate is not None]
     if not four_year:
         return {}
-    latest = max(r.year for r in four_year)
+    latest = max(r.report_year for r in four_year)
+    latest_rows = [r for r in four_year if r.report_year == latest]
     dots: list[dict] = []
     all_students = None
-    for r in four_year:
-        if r.year != latest:
-            continue
+    for r in latest_rows:
         if r.subgroup == "All Students":
             all_students = r.grad_rate
         else:
@@ -277,8 +279,11 @@ def grad_subgroup_dots(rows: list[GraduationRow]) -> dict:
     if len(dots) < 2:
         return {}
     return {
-        "year": latest,
-        "year_label": _ay_label(latest - 1),
+        "report_year": latest,
+        "ay": latest_rows[0].ay,
+        "year_label": latest_rows[0].school_year,
+        "cohort_entry_year": latest_rows[0].cohort_entry_year,
+        "outcome_as_of": latest_rows[0].outcome_as_of,
         "all_students": all_students,
         "dots": dots,
     }
