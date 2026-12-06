@@ -825,3 +825,37 @@ class NeighborhoodMetricValue(BaseModel):
     aggregation: str
     vintage_note: str
     other_candidates: list[str] = []   # other NTAs that fuzzy-matched the query
+
+
+class ComparisonMetric(BaseModel):
+    """One column of a school comparison."""
+    id: str                            # metric id, e.g. "chronic_absent_rate"
+    label: str                         # column header, e.g. "Chronic Absenteeism"
+    format: str                        # "pct" | "ratio" | "currency" | "count"
+    description: str                   # one line: what the number is and where it comes from
+
+
+class ComparedSchool(BaseModel):
+    """One school in a comparison. `values` and `years` are keyed by
+    ComparisonMetric.id; a None value means the metric does not apply at
+    this school's grade band or the school reported no data."""
+    dbn: str
+    school_name: str
+    school_level: Optional[str] = None
+    boro: Optional[str] = None
+    district: Optional[int] = None
+    neighborhood: Optional[str] = None     # NTA name
+    query: str                             # the input that resolved to this school
+    matched_by: str                        # "dbn" | "name"
+    values: dict[str, Optional[float]]
+    years: dict[str, Optional[str]]        # school year each value describes, e.g. "2024-25"
+    page_url: str                          # the school's page on the public site
+
+
+class SchoolComparison(BaseModel):
+    """Side-by-side comparison of 2-6 schools. Returned by compare_schools."""
+    schools: list[ComparedSchool]
+    metrics: list[ComparisonMetric]
+    unmatched: list[str] = []          # inputs that resolved to no school
+    notes: list[str] = []              # caveats that apply to this comparison
+    source: str
