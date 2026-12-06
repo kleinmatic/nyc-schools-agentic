@@ -1,20 +1,24 @@
-# Separate, temporary Fly app for the MCP Apps demo (branch mcp-apps-compare).
-# NOT production. Production is `nycschools` in fly.toml.
+# Separate Fly app for the MCP Apps demo (branch mcp-apps-compare), following
+# fly.mcpui-test.toml on branch mcp-ui-test. NOT production: production is
+# `nycschools` in fly.toml.
 #
 # Always pass this file explicitly — a bare `fly deploy` reads fly.toml and
 # would deploy this branch over production:
 #
-#   fly apps create nycschools-apps-demo
-#   fly deploy --config fly.apps-demo.toml --remote-only \
+#   fly apps create nycschools-apps
+#   fly deploy --config fly.apps.toml --remote-only \
 #     --build-arg COMMIT_SHA=$(git rev-parse HEAD)
 #
 # No secrets are set on this app on purpose: with MCP_ACCESS_TOKEN(S) and
 # EDGE_TOKEN unset, the gates in app/gates.py are dormant, so /mcp/ is open
-# (public read-only data) and a claude.ai custom connector can reach it with
-# no auth. The per-IP rate limiter still applies. Destroy it after the demo:
+# (public read-only data). A claude.ai custom connector cannot send
+# X-Schools-Token, so add it with "No sign-in". The per-IP rate limiter still
+# applies. /healthz answers before warm_caches() ends (~40 s after boot), so
+# wait about a minute after a deploy before the first demo query.
+# Destroy it after the demo:
 #
-#   fly apps destroy nycschools-apps-demo
-app = "nycschools-apps-demo"
+#   fly apps destroy nycschools-apps
+app = "nycschools-apps"
 primary_region = "ewr"
 
 [build]
