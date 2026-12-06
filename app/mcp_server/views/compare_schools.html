@@ -36,7 +36,6 @@
        falls back the way the site's own does. Ink flips for dark hosts. */
     --brand-ink: light-dark(#000000, #f2f2f2);
     --brand-muted: light-dark(#6b6b6b, #a3a3a3);
-    --font-wordmark: 'Astloch', 'Times New Roman', serif;
     --font-serif: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
     --font-brand-sans: 'IBM Plex Sans', var(--font-sans);
 
@@ -61,21 +60,20 @@
 
   header { margin-bottom: 14px; }
   .masthead {
-    display: flex; align-items: baseline; justify-content: space-between;
+    display: flex; align-items: flex-end; justify-content: space-between;
     gap: 12px; flex-wrap: wrap;
     padding-bottom: 6px; border-bottom: 1px solid var(--brand-ink);
     margin-bottom: 12px;
   }
-  .wordmark {
-    font-family: var(--font-wordmark); font-weight: 700; font-size: 22px;
-    line-height: 1; letter-spacing: .005em;
-    color: var(--brand-ink); text-decoration: none;
-  }
+  .wordmark { display: inline-block; line-height: 0; color: var(--brand-ink); }
+  .wordmark svg { display: block; height: 28px; width: auto; }
   .eyebrow {
     font-size: 10.5px; font-weight: 500; letter-spacing: .3em;
     text-transform: uppercase; color: var(--brand-muted); text-decoration: none;
   }
-  a.eyebrow:hover, a.wordmark:hover { text-decoration: underline; text-underline-offset: 3px; }
+  a.eyebrow:hover { text-decoration: underline; text-underline-offset: 3px; }
+  a.wordmark:hover { opacity: .75; }
+  a.wordmark:focus-visible { outline: 2px solid var(--color-text-info); outline-offset: 3px; }
   h1 {
     font-family: var(--font-serif); font-size: 20px; line-height: 1.25;
     margin: 0; font-weight: 600; letter-spacing: -.01em; color: var(--brand-ink);
@@ -163,9 +161,9 @@
   footer .source { color: var(--color-text-tertiary); }
   footer .credit {
     margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-border-secondary);
-    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+    display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap;
   }
-  footer .credit .wordmark { font-size: 15px; }
+  footer .credit .wordmark svg { height: 17px; }
   footer a { color: inherit; }
 
   .status { color: var(--color-text-secondary); padding: 28px 0; text-align: center; }
@@ -179,10 +177,20 @@
 </style>
 </head>
 <body>
+<!--
+  Wordmark: "The Data Tribune" set in Astloch Bold and converted to an SVG
+  path, so no web font is loaded. Astloch: Copyright (c) 2010, 2011 Daniel
+  Rhatigan, with Reserved Font Name Astloch. Licensed under the SIL Open
+  Font License, Version 1.1 (https://openfontlicense.org). Source:
+  github.com/google/fonts, ofl/astloch/Astloch-Bold.ttf.
+-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="dt-wordmark" viewBox="7 63 3407 493"><path fill="currentColor" d="M229 214 190 245Q197 262 211 282L233 314Q261 354 261 398Q261 435 235 461Q209 487 172 487Q135 487 110 461Q84 436 84 398Q84 375 95 355Q106 335 125 323L148 360Q127 373 127 398Q127 417 140 430Q153 444 172 444Q191 444 204 430Q218 416 218 401Q218 386 214 375Q211 364 205 354Q200 344 194 335L180 316Q163 295 157 280Q145 252 145 225L189 190Q181 184 171 176Q162 167 150 159Q124 139 109 139Q93 139 83 144Q72 149 66 157Q50 174 51 189Q51 205 56 214Q60 224 70 230Q87 244 117 244V287Q68 287 38 263Q7 238 7 192Q7 157 34 128Q64 95 106 95Q147 95 192 135Q220 160 237 169Q253 178 268 180Q260 167 260 153Q260 140 264 130Q269 119 276 112Q292 95 316 95Q339 95 355 112Q372 128 372 148Q372 169 363 182Q355 196 342 205Q328 215 311 220Q294 224 274 224Q254 224 229 214ZM316 138Q310 138 306 142Q302 146 302 151Q302 157 306 161Q310 165 316 165Q321 165 325 161Q329 157 329 151Q329 146 325 142Q321 138 316 138ZM434 528Q514 450 514 376V302Q514 268 494 239L446 279V487H404V180Q404 119 449 82Q463 72 478 63L500 101Q473 115 464 127Q446 149 446 180L446 224L499 180Q556 243 556 302V376Q556 466 466 556ZM672 494Q602 474 602 410V300Q601 272 608 257Q620 232 642 217L695 180L746 275L644 352V410Q644 436 664 446L715 407L740 442ZM666 252Q644 268 644 299L692 263Q683 247 680 242ZM1015 408Q1020 419 1020 431Q1020 443 1016 453Q1012 463 1004 471Q988 487 964 487Q941 487 925 471Q909 454 909 435Q909 416 916 404Q923 393 934 385Q958 369 984 369Q1010 369 1026 374Q1042 380 1056 388Q1069 396 1080 406Q1092 416 1103 424Q1128 443 1150 443Q1172 443 1190 432Q1207 422 1220 404Q1247 367 1248 315Q1247 262 1204 211Q1177 180 1138 160Q1119 150 1099 144L1027 213Q1035 226 1051 236L1076 252Q1107 272 1107 304Q1107 327 1090 344Q1074 359 1051 359Q1028 359 1012 343Q995 327 995 302Q995 277 1016 260Q996 248 989 239Q976 222 976 202L1041 139Q997 143 971 164Q946 184 946 212Q946 224 953 234Q960 245 975 250V296Q939 289 919 262Q902 238 902 213Q902 188 913 166Q923 144 943 129Q986 95 1055 95Q1117 95 1174 129Q1226 160 1258 212Q1291 263 1291 315Q1291 386 1252 435Q1210 487 1147 487Q1106 486 1071 454L1052 437Q1029 415 1015 408ZM1051 290Q1045 290 1041 294Q1038 298 1038 304Q1038 309 1041 313Q1045 317 1051 317Q1056 317 1060 313Q1064 309 1064 304Q1064 298 1060 294Q1056 290 1051 290ZM964 417Q959 417 955 421Q951 425 951 431Q951 436 955 440Q959 444 964 444Q970 444 974 440Q978 436 978 431Q978 425 974 421Q970 417 964 417ZM1375 434Q1375 443 1383 448L1431 412V244L1396 272Q1375 288 1375 317ZM1482 494Q1455 478 1443 457L1392 494Q1352 487 1338 458Q1332 448 1332 434V317Q1332 267 1369 239L1448 180L1474 193V402Q1474 421 1481 434Q1489 448 1506 460ZM1564 250Q1552 250 1533 265L1527 270L1505 236L1519 226Q1545 207 1568 207L1590 130L1631 141L1612 207H1656V250H1606V342Q1606 371 1606 396Q1606 421 1614 434Q1621 448 1638 460L1614 494Q1574 469 1566 433Q1564 421 1564 407ZM1728 434Q1728 443 1736 448L1784 412V244L1749 272Q1728 288 1728 317ZM1835 494Q1808 478 1796 457L1746 494Q1705 487 1690 458Q1685 448 1685 434V317Q1685 267 1722 239L1801 180L1827 193V402Q1827 421 1834 434Q1842 448 1859 460ZM2218 214 2178 245Q2185 262 2200 282L2221 314Q2249 354 2249 398Q2249 435 2223 461Q2198 487 2160 487Q2124 487 2098 461Q2072 436 2072 398Q2072 375 2083 355Q2094 335 2113 323L2136 360Q2115 373 2115 398Q2115 417 2128 430Q2142 444 2160 444Q2179 444 2192 430Q2206 416 2206 401Q2206 386 2202 375Q2199 364 2194 354Q2188 344 2182 335L2168 316Q2151 295 2145 280Q2133 252 2133 225L2177 190Q2169 184 2159 176Q2150 167 2139 159Q2112 139 2097 139Q2082 139 2071 144Q2061 149 2054 157Q2039 174 2039 189Q2039 205 2044 214Q2049 224 2058 230Q2076 244 2105 244V287Q2056 287 2026 263Q1995 238 1995 192Q1995 157 2022 128Q2052 95 2094 95Q2135 95 2180 135Q2209 160 2225 169Q2242 178 2256 180Q2248 167 2248 153Q2248 140 2253 130Q2257 119 2264 112Q2280 95 2304 95Q2327 95 2344 112Q2360 128 2360 148Q2360 169 2352 182Q2343 196 2330 205Q2316 215 2299 220Q2282 224 2262 224Q2242 224 2218 214ZM2304 138Q2298 138 2294 142Q2290 146 2290 151Q2290 157 2294 161Q2298 165 2304 165Q2310 165 2314 161Q2318 157 2318 151Q2318 146 2314 142Q2310 138 2304 138ZM2390 180Q2416 196 2426 213L2468 180Q2502 211 2520 262L2483 284Q2474 262 2462 246L2436 267V487H2394V253Q2394 234 2366 215ZM2590 186V402Q2590 421 2598 434Q2605 448 2622 460L2598 494Q2558 469 2550 433Q2548 421 2548 407V186ZM2590 168 2550 155 2580 85 2624 102ZM2742 180Q2793 229 2802 284Q2805 300 2805 319Q2805 395 2746 446L2690 494L2660 478V180Q2660 122 2705 83Q2718 72 2734 63L2756 100Q2718 120 2707 154Q2703 166 2703 180V211ZM2703 266V428L2718 415Q2763 376 2763 317Q2763 277 2732 242ZM2823 213 2849 179Q2888 210 2896 242Q2898 252 2898 265Q2898 278 2897 292Q2896 306 2895 320Q2891 358 2891 376Q2891 407 2910 435L2955 401V187H2997V402Q2997 421 3005 434Q3012 448 3030 460L3006 494Q2974 475 2962 448L2904 494Q2866 452 2853 409Q2848 393 2848 378Q2848 357 2851 332Q2856 285 2856 262Q2856 238 2823 213ZM3211 411Q3211 436 3244 460L3218 494Q3178 464 3171 432Q3168 422 3168 408Q3168 396 3170 382Q3171 368 3172 354Q3176 318 3176 296Q3176 268 3156 238L3112 273V487H3070V252Q3070 236 3052 221Q3047 217 3042 214L3066 178Q3098 200 3107 223L3163 180Q3201 222 3214 266Q3218 281 3218 296Q3218 314 3216 340Q3211 392 3211 411ZM3341 494Q3270 474 3270 410V300Q3270 272 3277 257Q3288 232 3310 217L3364 180L3414 275L3312 352V410Q3312 436 3333 446L3384 407L3408 442ZM3334 252Q3313 268 3312 299L3360 263Q3351 247 3349 242Z"/></symbol>
+</svg>
 <div class="wrap">
   <header>
     <div class="masthead">
-      <a class="wordmark site-link" href="https://nycschools.datatribune.io/" target="_blank" rel="noopener">The Data Tribune</a>
+      <a class="wordmark site-link" href="https://nycschools.datatribune.io/" target="_blank" rel="noopener" aria-label="The Data Tribune"><svg role="img" aria-label="The Data Tribune" viewBox="7 63 3407 493"><title>The Data Tribune</title><use href="#dt-wordmark"/></svg></a>
       <a class="eyebrow site-link" href="https://nycschools.datatribune.io/" target="_blank" rel="noopener">NYC Schools</a>
     </div>
     <h1 id="title">Loading Comparison…</h1>
@@ -518,7 +526,11 @@
     }
     f.appendChild(el("div", { class: "source" }, data.source || ""));
     const credit = el("div", { class: "credit" });
-    const wm = el("a", { class: "wordmark site-link", href: SITE, target: "_blank", rel: "noopener" }, "The Data Tribune");
+    const wm = el("a", { class: "wordmark site-link", href: SITE, target: "_blank", rel: "noopener", "aria-label": "The Data Tribune" });
+    const wsvg = sv("svg", { role: "img", "aria-label": "The Data Tribune", viewBox: document.querySelector("#dt-wordmark").getAttribute("viewBox") });
+    wsvg.appendChild(sv("title", {}, "The Data Tribune"));
+    wsvg.appendChild(sv("use", { href: "#dt-wordmark" }));
+    wm.appendChild(wsvg);
     credit.appendChild(wm);
     credit.appendChild(el("span", { class: "eyebrow" }, "NYC Schools"));
     f.appendChild(credit);

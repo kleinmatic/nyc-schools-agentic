@@ -137,9 +137,29 @@ async def test_ui_resource_reads_as_self_contained_html(mcp_client):
 async def test_ui_resource_carries_data_tribune_branding(mcp_client):
     [content] = await mcp_client.read_resource(COMPARE_VIEW_URI)
     html = content.text
-    assert html.count("The Data Tribune") >= 2          # masthead + footer credit
-    assert "'Astloch'" in html                           # the site's wordmark face
+    assert '<symbol id="dt-wordmark"' in html             # Astloch wordmark as an SVG path
+    assert html.count('#dt-wordmark') >= 3                # symbol use: masthead, footer, viewBox lookup
+    assert 'aria-label="The Data Tribune"' in html
+    assert re.search(r"SIL Open\s+Font\s+License", html)  # OFL attribution
     assert "https://nycschools.datatribune.io/" in html
+    assert len(html.encode()) < 40_000
+
+
+@pytest.mark.parametrize("args", [
+    {"schools": '["02M475", "13K430"]'},     # JSON array sent as a string
+    {"schools": "02M475, 13K430"},           # comma-separated string
+    {"dbns": ["02M475", "13K430"]},          # guessed argument name
+    {"dbns": '["02M475", "13K430"]'},        # both at once (seen from Claude)
+])
+async def test_compare_tool_accepts_common_argument_mistakes(mcp_client, args):
+    r = await mcp_client.call_tool("compare_schools", args)
+    assert [s["dbn"] for s in r.structured_content["schools"]] == ["02M475", "13K430"]
+
+
+async def test_alias_does_not_change_advertised_schema(mcp_client):
+    tool = next(t for t in await mcp_client.list_tools() if t.name == "compare_schools")
+    assert set(tool.inputSchema["properties"]) == {"schools"}
+    assert tool.inputSchema["required"] == ["schools"]
 
 
 async def test_compare_tool_returns_structured_content(mcp_client):

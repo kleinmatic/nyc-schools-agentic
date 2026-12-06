@@ -569,6 +569,8 @@ If another NYC-schools-data project could reuse it, it's upstream. Otherwise it'
 
 This project is **AGPL-3.0** (matching upstream `nycschools`). Full text in [LICENSE](./LICENSE).
 
+Third-party asset: the "The Data Tribune" wordmark in the MCP Apps view (`app/mcp_server/views/compare_schools.html`) is text set in **Astloch Bold** and converted to an SVG path. Astloch is Copyright © 2010, 2011 Daniel Rhatigan, with Reserved Font Name Astloch, licensed under the [SIL Open Font License 1.1](https://openfontlicense.org) (source: `github.com/google/fonts`, `ofl/astloch`).
+
 In practice that means:
 - Anyone we share code with — and anyone interacting with a deployed service that runs this code — has the right to obtain the full source, including any modifications. The site footer links to this GitHub repo to satisfy the disclosure obligation.
 - Any code that imports from this project (or from `nycschools`) has to be AGPL-compatible. Plan dependencies with that in mind.

@@ -4,12 +4,14 @@ from typing import Annotated, Literal, Optional
 
 import functools
 import inspect
+import json
 from pathlib import Path
 
 from fastmcp import FastMCP
 from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
-from pydantic import BaseModel, Field
+from fastmcp.server.middleware import Middleware
+from pydantic import BaseModel, BeforeValidator, Field
 
 from ..services.analytics import (
     METRIC_DESCRIPTIONS,
@@ -649,14 +651,61 @@ def compare_schools_view() -> str:
     return (_VIEWS_DIR / "compare_schools.html").read_text(encoding="utf-8")
 
 
+def _school_list(v):
+    """Accept the list as a JSON-array string or a comma-separated string
+    too: agents have sent `'["02M475", "13K430"]'` as a string."""
+    if isinstance(v, str):
+        t = v.strip()
+        if t.startswith("["):
+            try:
+                return json.loads(t)
+            except ValueError:
+                pass
+        return [p.strip() for p in t.split(",") if p.strip()]
+    return v
+
+
+SchoolList = Annotated[
+    list[str],
+    BeforeValidator(_school_list),
+    Field(
+        min_length=2, max_length=6,
+        description='2-6 schools as DBNs or names, e.g. ["02M475", "Brooklyn Tech"].',
+    ),
+]
+
+# Argument names agents have guessed for compare_schools' `schools`.
+_COMPARE_ARG_ALIASES = ("dbns", "dbn_list", "school_names", "names")
+
+
+class _CompareArgAliases(Middleware):
+    """Rename a guessed argument (e.g. `dbns`) to `schools` before
+    validation, so the first call succeeds instead of failing and being
+    retried. Leaves the advertised schema unchanged."""
+
+    async def on_call_tool(self, context, call_next):
+        msg = context.message
+        args = msg.arguments or {}
+        if msg.name == "compare_schools" and "schools" not in args:
+            for alias in _COMPARE_ARG_ALIASES:
+                if alias in args:
+                    args = {**args, "schools": args[alias]}
+                    del args[alias]
+                    context = context.copy(message=msg.model_copy(update={"arguments": args}))
+                    break
+        return await call_next(context)
+
+
+mcp.add_middleware(_CompareArgAliases())
+
+
 @tool(app=AppConfig(resource_uri=COMPARE_VIEW_URI))
-def compare_schools(
-    schools: Annotated[list[str], Field(min_length=2, max_length=6)],
-) -> SchoolComparison:
-    """Compare 2-6 NYC schools side by side. Pass DBNs ("02M475") or
-    names ("Stuyvesant", "Brooklyn Tech"); DBNs are exact, names go
-    through the same fuzzy match as search_schools, so call
-    search_schools first when a name is ambiguous.
+def compare_schools(schools: SchoolList) -> SchoolComparison:
+    """Compare 2-6 NYC schools side by side. The one argument is
+    `schools`: a list of DBNs ("02M475") or names ("Stuyvesant",
+    "Brooklyn Tech"), e.g. {"schools": ["02M475", "13K430"]}. DBNs are
+    exact; names go through the same fuzzy match as search_schools, so
+    call search_schools first when a name is ambiguous.
 
     Returns one row per school with the headline metrics that fit the
     grade bands present: enrollment, Economic Need Index, chronic
