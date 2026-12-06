@@ -30,9 +30,19 @@
     --border-radius-md: 8px;
     --border-radius-sm: 4px;
 
-    /* Chart ink: one sequential hue, light and dark steps. */
-    --bar: light-dark(#257de0, #338ced);
-    --bar-muted: light-dark(#cfe0f5, #23364d);
+    /* The Data Tribune brand (app/web/templates/base.html): black ink on
+       paper, Astloch wordmark, IBM Plex Serif headlines, IBM Plex Sans body.
+       The view loads no web fonts (default MCP Apps CSP), so each stack
+       falls back the way the site's own does. Ink flips for dark hosts. */
+    --brand-ink: light-dark(#000000, #f2f2f2);
+    --brand-muted: light-dark(#6b6b6b, #a3a3a3);
+    --font-wordmark: 'Astloch', 'Times New Roman', serif;
+    --font-serif: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+    --font-brand-sans: 'IBM Plex Sans', var(--font-sans);
+
+    /* Chart ink: the brand's ink, one series. */
+    --bar: var(--brand-ink);
+    --bar-hover: var(--brand-muted);
   }
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
@@ -42,7 +52,7 @@
   body {
     background: var(--color-background-primary);
     color: var(--color-text-primary);
-    font-family: var(--font-sans);
+    font-family: var(--font-brand-sans);
     font-size: 14px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
@@ -50,11 +60,26 @@
   .wrap { padding: 18px 20px 16px; }
 
   header { margin-bottom: 14px; }
-  .eyebrow {
-    font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
-    color: var(--color-text-tertiary); font-weight: 600;
+  .masthead {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    padding-bottom: 6px; border-bottom: 1px solid var(--brand-ink);
+    margin-bottom: 12px;
   }
-  h1 { font-size: 18px; line-height: 1.3; margin: 2px 0 0; font-weight: 650; }
+  .wordmark {
+    font-family: var(--font-wordmark); font-weight: 700; font-size: 22px;
+    line-height: 1; letter-spacing: .005em;
+    color: var(--brand-ink); text-decoration: none;
+  }
+  .eyebrow {
+    font-size: 10.5px; font-weight: 500; letter-spacing: .3em;
+    text-transform: uppercase; color: var(--brand-muted); text-decoration: none;
+  }
+  a.eyebrow:hover, a.wordmark:hover { text-decoration: underline; text-underline-offset: 3px; }
+  h1 {
+    font-family: var(--font-serif); font-size: 20px; line-height: 1.25;
+    margin: 0; font-weight: 600; letter-spacing: -.01em; color: var(--brand-ink);
+  }
 
   /* Metric chooser */
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
@@ -66,13 +91,13 @@
   }
   .chip:hover { color: var(--color-text-primary); }
   .chip[aria-pressed="true"] {
-    background: var(--color-text-primary); color: var(--color-background-primary);
-    border-color: var(--color-text-primary);
+    background: var(--brand-ink); color: var(--color-background-primary);
+    border-color: var(--brand-ink);
   }
 
   /* Chart */
   figure { margin: 0 0 18px; }
-  .chart-title { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .chart-title { font-family: var(--font-serif); font-size: 15px; font-weight: 600; margin: 0 0 2px; }
   .chart-sub { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px; }
   svg { display: block; width: 100%; overflow: visible; }
   svg text { font-family: var(--font-sans); fill: var(--color-text-primary); }
@@ -81,7 +106,7 @@
   svg .na { font-size: 12px; fill: var(--color-text-tertiary); }
   svg .track { fill: var(--color-background-secondary); }
   svg .bar { fill: var(--bar); }
-  svg g.row:hover .bar, svg g.row.hl .bar { fill: var(--color-text-info); }
+  svg g.row:hover .bar, svg g.row.hl .bar { fill: var(--bar-hover); }
   svg g.row.hl .label { font-weight: 600; }
 
   /* Table */
@@ -136,6 +161,11 @@
   footer ul { margin: 0 0 8px; padding-left: 16px; }
   footer li { margin: 2px 0; }
   footer .source { color: var(--color-text-tertiary); }
+  footer .credit {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-border-secondary);
+    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  }
+  footer .credit .wordmark { font-size: 15px; }
   footer a { color: inherit; }
 
   .status { color: var(--color-text-secondary); padding: 28px 0; text-align: center; }
@@ -151,8 +181,11 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="eyebrow">NYC public schools · comparison</div>
-    <h1 id="title">Loading comparison…</h1>
+    <div class="masthead">
+      <a class="wordmark site-link" href="https://nycschools.datatribune.io/" target="_blank" rel="noopener">The Data Tribune</a>
+      <a class="eyebrow site-link" href="https://nycschools.datatribune.io/" target="_blank" rel="noopener">NYC Schools</a>
+    </div>
+    <h1 id="title">Loading Comparison…</h1>
   </header>
   <div id="app"><div class="status" id="status">Waiting for data from the server…</div></div>
 </div>
@@ -313,6 +346,11 @@
   }
 
   // ---------- Links ----------
+  const SITE = "https://nycschools.datatribune.io/";
+  function wireSiteLinks(root) {
+    root.querySelectorAll("a.site-link").forEach((a) =>
+      a.addEventListener("click", (ev) => { ev.preventDefault(); openLink(a.href); }));
+  }
   function openLink(url) {
     if (hostCaps.openLinks) {
       request("ui/open-link", { url }).catch(() => window.open(url, "_blank", "noopener"));
@@ -326,7 +364,7 @@
     const app = document.getElementById("app");
     app.innerHTML = "";
     const names = data.schools.map((s) => s.school_name);
-    setTitle(names.length ? names.length + " schools side by side" : "No schools matched");
+    setTitle(names.length ? names.length + " Schools Side by Side" : "No Schools Matched");
 
     if (data.unmatched && data.unmatched.length) {
       app.appendChild(el("div", { class: "alert" },
@@ -479,6 +517,12 @@
       f.appendChild(ul);
     }
     f.appendChild(el("div", { class: "source" }, data.source || ""));
+    const credit = el("div", { class: "credit" });
+    const wm = el("a", { class: "wordmark site-link", href: SITE, target: "_blank", rel: "noopener" }, "The Data Tribune");
+    credit.appendChild(wm);
+    credit.appendChild(el("span", { class: "eyebrow" }, "NYC Schools"));
+    f.appendChild(credit);
+    wireSiteLinks(f);
     return f;
   }
 
@@ -487,6 +531,8 @@
     clearTimeout(resizeT);
     resizeT = setTimeout(() => { if (data) render(); }, 120);
   });
+
+  wireSiteLinks(document.querySelector("header"));
 
   // ---------- Handshake ----------
   request("ui/initialize", {

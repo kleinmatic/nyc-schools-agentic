@@ -131,6 +131,15 @@ async def test_ui_resource_reads_as_self_contained_html(mcp_client):
     assert not re.search(r"<script[^>]+src=", html)
     assert not re.search(r"<link[^>]+stylesheet", html)
     assert "fetch(" not in html
+    assert not re.search(r"@import|@font-face|url\(\s*['\"]?https?:", html)
+
+
+async def test_ui_resource_carries_data_tribune_branding(mcp_client):
+    [content] = await mcp_client.read_resource(COMPARE_VIEW_URI)
+    html = content.text
+    assert html.count("The Data Tribune") >= 2          # masthead + footer credit
+    assert "'Astloch'" in html                           # the site's wordmark face
+    assert "https://nycschools.datatribune.io/" in html
 
 
 async def test_compare_tool_returns_structured_content(mcp_client):
