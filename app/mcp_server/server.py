@@ -1,13 +1,15 @@
 """MCP tool definitions. Each tool is a thin adapter over `app.services` —
 no business logic, no dataframe access, no transport leakage in services/."""
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 import functools
 import inspect
+from pathlib import Path
 
 from fastmcp import FastMCP
+from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..services.analytics import (
     METRIC_DESCRIPTIONS,
@@ -44,6 +46,7 @@ from ..services.models import (
     NeighborhoodSchoolsResult,
     PeerCohort,
     RankedSchool,
+    SchoolComparison,
     SchoolDetail,
     SchoolMetricDef,
     SchoolMetricValue,
@@ -52,6 +55,7 @@ from ..services.models import (
     SwdOutcomes,
     ZonedSearchResult,
 )
+from ..services.compare import compare_schools as _compare_schools
 from ..services.schools import co_located_schools as _co_located_schools
 from ..services.schools import get_school as _get_school
 from ..services.schools import school_staffing as _school_staffing
@@ -619,6 +623,53 @@ def school_peers(
     Returns None if the DBN is unknown or the school has no NTA / district
     assigned."""
     return _school_peers(dbn=dbn, scope=scope, limit=limit)
+
+
+# ----- MCP Apps: interactive views (io.modelcontextprotocol/ui) -----
+#
+# A tool links to a `ui://` resource through `_meta.ui.resourceUri`; hosts
+# that support MCP Apps fetch the resource (mimeType
+# `text/html;profile=mcp-app`, which FastMCP applies to ui:// URIs) and
+# render it in a sandboxed iframe, then hand it the tool result over the
+# postMessage bridge. Hosts without MCP Apps ignore the link and use the
+# tool's JSON result as usual. The HTML is self-contained (inline CSS/JS,
+# no network), so it runs under the spec's default CSP.
+
+COMPARE_VIEW_URI = "ui://nyc-schools/compare-schools.html"
+_VIEWS_DIR = Path(__file__).parent / "views"
+
+
+@mcp.resource(
+    COMPARE_VIEW_URI,
+    name="compare_schools_view",
+    description="Interactive school comparison: a sortable table and bar chart of headline metrics.",
+    app=AppConfig(prefers_border=True),
+)
+def compare_schools_view() -> str:
+    return (_VIEWS_DIR / "compare_schools.html").read_text(encoding="utf-8")
+
+
+@tool(app=AppConfig(resource_uri=COMPARE_VIEW_URI))
+def compare_schools(
+    schools: Annotated[list[str], Field(min_length=2, max_length=6)],
+) -> SchoolComparison:
+    """Compare 2-6 NYC schools side by side. Pass DBNs ("02M475") or
+    names ("Stuyvesant", "Brooklyn Tech"); DBNs are exact, names go
+    through the same fuzzy match as search_schools, so call
+    search_schools first when a name is ambiguous.
+
+    Returns one row per school with the headline metrics that fit the
+    grade bands present: enrollment, Economic Need Index, chronic
+    absenteeism, grades 3-8 ELA / math proficiency (ES/MS), Regents
+    passing and 4-year graduation (HS), and the shares of students with
+    disabilities and English learners. Each value carries the school
+    year it describes; `notes` lists the caveats that apply, and
+    `unmatched` lists inputs that matched no school.
+
+    In hosts that support MCP Apps the result renders as an interactive
+    table and chart, with links to each school's page; describe the
+    differences in words rather than repeating the table."""
+    return _compare_schools(schools)
 
 
 # ----- Dynamic capability discovery (services/metrics.py) -----

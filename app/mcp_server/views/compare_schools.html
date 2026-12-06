@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Comparison</title>
+<!--
+  MCP App view for the `compare_schools` tool (MCP Apps extension,
+  io.modelcontextprotocol/ui, spec 2026-01-26). Self-contained: inline CSS
+  and JS only, no network, so it runs under the host's default CSP.
+  It talks to the host over the postMessage JSON-RPC bridge the spec
+  defines: ui/initialize -> ui/notifications/initialized, then receives
+  ui/notifications/tool-input and ui/notifications/tool-result.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    /* Fallbacks for the host's standard theme variables. Hosts that pass
+       styles.variables overwrite these on :root. */
+    --color-background-primary: light-dark(#ffffff, #191919);
+    --color-background-secondary: light-dark(#f6f6f4, #222222);
+    --color-text-primary: light-dark(#1a1a1a, #f2f2f2);
+    --color-text-secondary: light-dark(#5c5c5c, #b0b0b0);
+    --color-text-tertiary: light-dark(#8a8a8a, #858585);
+    --color-border-primary: light-dark(#d9d9d6, #3a3a3a);
+    --color-border-secondary: light-dark(#ebebe8, #2c2c2c);
+    --color-text-info: light-dark(#1f66b8, #7db4f0);
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --border-radius-md: 8px;
+    --border-radius-sm: 4px;
+
+    /* Chart ink: one sequential hue, light and dark steps. */
+    --bar: light-dark(#257de0, #338ced);
+    --bar-muted: light-dark(#cfe0f5, #23364d);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--color-background-primary);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { padding: 18px 20px 16px; }
+
+  header { margin-bottom: 14px; }
+  .eyebrow {
+    font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--color-text-tertiary); font-weight: 600;
+  }
+  h1 { font-size: 18px; line-height: 1.3; margin: 2px 0 0; font-weight: 650; }
+
+  /* Metric chooser */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .chip {
+    font: inherit; font-size: 12px; cursor: pointer;
+    padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--color-border-primary);
+    background: transparent; color: var(--color-text-secondary);
+  }
+  .chip:hover { color: var(--color-text-primary); }
+  .chip[aria-pressed="true"] {
+    background: var(--color-text-primary); color: var(--color-background-primary);
+    border-color: var(--color-text-primary);
+  }
+
+  /* Chart */
+  figure { margin: 0 0 18px; }
+  .chart-title { font-size: 13px; font-weight: 600; margin: 0 0 2px; }
+  .chart-sub { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 8px; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { font-family: var(--font-sans); fill: var(--color-text-primary); }
+  svg .label { font-size: 12px; }
+  svg .value { font-size: 12px; font-variant-numeric: tabular-nums; }
+  svg .na { font-size: 12px; fill: var(--color-text-tertiary); }
+  svg .track { fill: var(--color-background-secondary); }
+  svg .bar { fill: var(--bar); }
+  svg g.row:hover .bar, svg g.row.hl .bar { fill: var(--color-text-info); }
+  svg g.row.hl .label { font-weight: 600; }
+
+  /* Table */
+  .table-wrap {
+    overflow-x: auto; border: 1px solid var(--color-border-primary);
+    border-radius: var(--border-radius-md);
+  }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 9px; text-align: right; white-space: nowrap; }
+  thead th { white-space: normal; min-width: 64px; max-width: 104px; line-height: 1.25; }
+  thead th {
+    font-size: 11px; font-weight: 600; letter-spacing: .02em;
+    color: var(--color-text-secondary);
+    background: var(--color-background-secondary);
+    border-bottom: 1px solid var(--color-border-primary);
+    vertical-align: bottom;
+  }
+  thead th button {
+    all: unset; cursor: pointer; display: inline-flex; flex-direction: column;
+    align-items: flex-end; gap: 1px;
+  }
+  thead th button:focus-visible { outline: 2px solid var(--color-text-info); outline-offset: 2px; }
+  thead th .yr { font-weight: 400; color: var(--color-text-tertiary); white-space: nowrap; }
+  thead th .arrow { display: inline-block; width: 1em; text-align: center; }
+  thead th[aria-sort] { color: var(--color-text-primary); }
+  th:first-child, td:first-child {
+    text-align: left; position: sticky; left: 0; z-index: 1;
+    background: var(--color-background-primary);
+    white-space: normal; min-width: 140px; max-width: 230px;
+  }
+  thead th:first-child { background: var(--color-background-secondary); }
+  tbody tr + tr td { border-top: 1px solid var(--color-border-secondary); }
+  tbody tr:hover td, tbody tr.hl td { background: var(--color-background-secondary); }
+  .school a {
+    color: var(--color-text-primary); font-weight: 600; text-decoration: none;
+    border-bottom: 1px solid var(--color-border-primary);
+  }
+  .school a:hover { border-bottom-color: currentColor; }
+  .meta { display: block; font-size: 11.5px; color: var(--color-text-secondary); margin-top: 2px; }
+  .meta code { font-family: var(--font-mono); font-size: 11px; }
+  td .cy { display: block; font-size: 10.5px; color: var(--color-text-tertiary); }
+  .na-cell { color: var(--color-text-tertiary); }
+
+  /* Notes */
+  .alert {
+    font-size: 12.5px; padding: 8px 10px; margin-bottom: 12px;
+    border-radius: var(--border-radius-sm);
+    background: var(--color-background-secondary);
+    border-left: 3px solid var(--color-text-info);
+  }
+  footer { margin-top: 12px; font-size: 11.5px; color: var(--color-text-secondary); }
+  footer ul { margin: 0 0 8px; padding-left: 16px; }
+  footer li { margin: 2px 0; }
+  footer .source { color: var(--color-text-tertiary); }
+  footer a { color: inherit; }
+
+  .status { color: var(--color-text-secondary); padding: 28px 0; text-align: center; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 10; display: none;
+    font-size: 12px; padding: 6px 8px; border-radius: var(--border-radius-sm);
+    background: var(--color-text-primary); color: var(--color-background-primary);
+    box-shadow: 0 2px 8px rgba(0,0,0,.18); max-width: 260px;
+  }
+  @media (max-width: 480px) { .wrap { padding: 14px 12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">NYC public schools · comparison</div>
+    <h1 id="title">Loading comparison…</h1>
+  </header>
+  <div id="app"><div class="status" id="status">Waiting for data from the server…</div></div>
+</div>
+<div class="tooltip" id="tip" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- JSON-RPC over postMessage (MCP Apps bridge) ----------
+  let nextId = 1;
+  const pending = new Map();
+  const host = window.parent;
+
+  function send(msg) { host.postMessage(Object.assign({ jsonrpc: "2.0" }, msg), "*"); }
+  function request(method, params) {
+    const id = nextId++;
+    send({ id, method, params });
+    return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  }
+  function notify(method, params) { send({ method, params }); }
+
+  let hostCaps = {};
+  const handlers = {
+    "ui/notifications/tool-input": (p) => onToolInput(p && p.arguments),
+    "ui/notifications/tool-result": (p) => onToolResult(p),
+    "ui/notifications/tool-cancelled": (p) => setStatus("Comparison cancelled" + (p && p.reason ? ": " + p.reason : ".")),
+    "ui/notifications/host-context-changed": (p) => applyContext(p || {}),
+  };
+  const requestHandlers = {
+    "ui/resource-teardown": () => ({}),
+    "ping": () => ({}),
+  };
+
+  window.addEventListener("message", (ev) => {
+    if (ev.source !== host) return;
+    const m = ev.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id !== undefined && !m.method) {             // response
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      m.error ? p.reject(m.error) : p.resolve(m.result);
+    } else if (m.method && m.id !== undefined) {       // request from host
+      const h = requestHandlers[m.method];
+      if (h) send({ id: m.id, result: h(m.params) });
+      else send({ id: m.id, error: { code: -32601, message: "Method not found" } });
+    } else if (m.method) {                             // notification
+      const h = handlers[m.method];
+      if (h) h(m.params);
+    }
+  });
+
+  // ---------- Theme ----------
+  function applyContext(ctx) {
+    const root = document.documentElement;
+    if (ctx.theme) {
+      root.dataset.theme = ctx.theme;
+      root.style.colorScheme = ctx.theme;
+    }
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars) for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
+    const fonts = ctx.styles && ctx.styles.css && ctx.styles.css.fonts;
+    if (fonts && !document.getElementById("host-fonts")) {
+      const s = document.createElement("style");
+      s.id = "host-fonts"; s.textContent = fonts; document.head.appendChild(s);
+    }
+  }
+
+  // ---------- Size reporting ----------
+  let lastH = 0;
+  function reportSize() {
+    const h = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (Math.abs(h - lastH) < 2) return;
+    lastH = h;
+    notify("ui/notifications/size-changed", { width: Math.ceil(document.documentElement.scrollWidth), height: h });
+  }
+  new ResizeObserver(reportSize).observe(document.body);
+
+  // ---------- Data handling ----------
+  let data = null;
+  let sortKey = null, sortDir = -1, chartKey = null, hlDbn = null;
+
+  function onToolInput(args) {
+    const list = args && args.schools;
+    if (Array.isArray(list) && list.length && !data)
+      setTitle("Comparing " + list.join(", "));
+  }
+
+  function onToolResult(result) {
+    if (!result) return;
+    if (result.isError) {
+      const t = (result.content || []).map((c) => c.text || "").join(" ");
+      setStatus(t || "The server could not build this comparison.");
+      return;
+    }
+    let d = result.structuredContent;
+    if (d && d.result && !d.schools) d = d.result;          // FastMCP wraps non-object returns
+    if (!d) {
+      try { d = JSON.parse((result.content || [])[0].text); } catch (e) { d = null; }
+    }
+    if (!d || !Array.isArray(d.schools)) { setStatus("No comparison data in the tool result."); return; }
+    data = d;
+    const pcts = d.metrics.filter((m) => m.format === "pct");
+    const pref = ["chronic_absent_rate", "graduation_rate_4yr", "ela_pct_proficient", "eni"];
+    chartKey = (pref.find((k) => d.metrics.some((m) => m.id === k)) || (pcts[0] || d.metrics[0] || {}).id) || null;
+    sortKey = chartKey; sortDir = -1;
+    render();
+  }
+
+  function setTitle(t) { document.getElementById("title").textContent = t; }
+  function setStatus(t) {
+    document.getElementById("app").innerHTML = "";
+    const div = el("div", { class: "status" }, t);
+    document.getElementById("app").appendChild(div);
+  }
+
+  // ---------- Formatting ----------
+  function fmt(v, f) {
+    if (v === null || v === undefined) return null;
+    if (f === "pct" && v > 0 && v < 0.001) return "<0.1%";
+    if (f === "pct") return (v * 100).toFixed(v < 0.1 && v > 0 ? 1 : 0).replace(/\.0$/, "") + "%";
+    if (f === "currency") return "$" + Math.round(v).toLocaleString("en-US");
+    if (f === "count") return Math.round(v).toLocaleString("en-US");
+    return v.toFixed(1);
+  }
+  const LEVELS = { high: "High school", middle: "Middle school", elementary: "Elementary", "K-8": "K–8", "6-12": "6–12", "K-12": "K–12" };
+
+  function el(tag, attrs, text) {
+    const e = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function colYears(id) {
+    const ys = new Set(data.schools.map((s) => s.years[id]).filter(Boolean));
+    return ys;
+  }
+
+  function sorted() {
+    const rows = data.schools.slice();
+    if (!sortKey) return rows;
+    return rows.sort((a, b) => {
+      const va = a.values[sortKey], vb = b.values[sortKey];
+      if (va == null && vb == null) return a.school_name.localeCompare(b.school_name);
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return (va - vb) * sortDir;
+    });
+  }
+
+  // ---------- Links ----------
+  function openLink(url) {
+    if (hostCaps.openLinks) {
+      request("ui/open-link", { url }).catch(() => window.open(url, "_blank", "noopener"));
+    } else {
+      window.open(url, "_blank", "noopener");
+    }
+  }
+
+  // ---------- Render ----------
+  function render() {
+    const app = document.getElementById("app");
+    app.innerHTML = "";
+    const names = data.schools.map((s) => s.school_name);
+    setTitle(names.length ? names.length + " schools side by side" : "No schools matched");
+
+    if (data.unmatched && data.unmatched.length) {
+      app.appendChild(el("div", { class: "alert" },
+        "No school matched: " + data.unmatched.map((u) => "“" + u + "”").join(", ") + ". Try a DBN or a fuller name."));
+    }
+    if (!data.schools.length) return;
+
+    // Metric chips control the chart.
+    const chips = el("div", { class: "chips", role: "group", "aria-label": "Metric shown in chart" });
+    for (const m of data.metrics) {
+      const b = el("button", { class: "chip", type: "button", "aria-pressed": String(m.id === chartKey) }, m.label);
+      b.addEventListener("click", () => { chartKey = m.id; sortKey = m.id; sortDir = -1; render(); });
+      chips.appendChild(b);
+    }
+    app.appendChild(chips);
+    app.appendChild(renderChart());
+    app.appendChild(renderTable());
+    app.appendChild(renderFooter());
+    reportSize();
+  }
+
+  function renderChart() {
+    const m = data.metrics.find((x) => x.id === chartKey);
+    const fig = el("figure");
+    if (!m) return fig;
+    const ys = [...colYears(m.id)].sort();
+    fig.appendChild(el("p", { class: "chart-title" }, m.label));
+    fig.appendChild(el("p", { class: "chart-sub" }, m.description + (ys.length ? " " + ys.join(", ") + "." : "")));
+
+    const rows = sorted();
+    const W = Math.max(document.getElementById("app").clientWidth, 280);
+    const labelW = Math.min(220, Math.round(W * 0.38));
+    const valueW = 56, rowH = 30, barH = 14;
+    const plotW = Math.max(W - labelW - valueW, 60);
+    const max = m.format === "pct" ? 1 : Math.max(...rows.map((r) => r.values[m.id] || 0), 1);
+    const H = rows.length * rowH;
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img",
+      "aria-label": m.label + " by school" });
+
+    rows.forEach((s, i) => {
+      const v = s.values[m.id];
+      const y = i * rowH;
+      const g = sv("g", { class: "row" + (s.dbn === hlDbn ? " hl" : ""), "data-dbn": s.dbn });
+      g.appendChild(sv("rect", { x: 0, y, width: W, height: rowH, fill: "transparent" }));
+      const name = s.school_name.length > 34 ? s.school_name.slice(0, 32) + "…" : s.school_name;
+      g.appendChild(sv("text", { class: "label", x: 0, y: y + rowH / 2 + 4 }, name));
+      const bx = labelW, by = y + (rowH - barH) / 2;
+      g.appendChild(sv("rect", { class: "track", x: bx, y: by, width: plotW, height: barH, rx: 4 }));
+      if (v != null) {
+        const w = Math.max((v / max) * plotW, 2);
+        g.appendChild(sv("rect", { class: "bar", x: bx, y: by, width: w, height: barH, rx: 4 }));
+        g.appendChild(sv("text", { class: "value", x: bx + plotW + 8, y: y + rowH / 2 + 4 }, fmt(v, m.format)));
+      } else {
+        g.appendChild(sv("text", { class: "na", x: bx + plotW + 8, y: y + rowH / 2 + 4 }, "N/A"));
+      }
+      g.addEventListener("mousemove", (ev) => showTip(ev, s, m));
+      g.addEventListener("mouseleave", hideTip);
+      svg.appendChild(g);
+    });
+    fig.appendChild(svg);
+    return fig;
+  }
+
+  const tip = document.getElementById("tip");
+  function showTip(ev, s, m) {
+    const v = s.values[m.id];
+    tip.textContent = "";
+    tip.appendChild(el("strong", null, s.school_name));
+    tip.appendChild(document.createElement("br"));
+    tip.appendChild(document.createTextNode(m.label + ": " + (v == null ? "N/A" : fmt(v, m.format)) +
+      (s.years[m.id] ? " (" + s.years[m.id] + ")" : "")));
+    tip.style.display = "block";
+    const x = Math.min(ev.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px";
+    tip.style.top = (ev.clientY + 14) + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+
+  function renderTable() {
+    const wrap = el("div", { class: "table-wrap" });
+    const t = el("table");
+    const cap = el("caption", { style: "position:absolute;left:-9999px" }, "School comparison table; select a column header to sort.");
+    t.appendChild(cap);
+    const thead = el("thead"), hr = el("tr");
+    hr.appendChild(el("th", { scope: "col" }, "School"));
+    for (const m of data.metrics) {
+      const th = el("th", { scope: "col", title: m.description });
+      if (m.id === sortKey) th.setAttribute("aria-sort", sortDir < 0 ? "descending" : "ascending");
+      const b = el("button", { type: "button" });
+      const top = el("span");
+      top.appendChild(document.createTextNode(m.label));
+      top.appendChild(el("span", { class: "arrow", "aria-hidden": "true" }, m.id === sortKey ? (sortDir < 0 ? "↓" : "↑") : ""));
+      b.appendChild(top);
+      const ys = colYears(m.id);
+      if (ys.size === 1) b.appendChild(el("span", { class: "yr" }, [...ys][0]));
+      b.addEventListener("click", () => {
+        if (sortKey === m.id) sortDir = -sortDir; else { sortKey = m.id; sortDir = -1; }
+        chartKey = m.id;
+        render();
+      });
+      th.appendChild(b);
+      hr.appendChild(th);
+    }
+    thead.appendChild(hr);
+    t.appendChild(thead);
+
+    const tb = el("tbody");
+    for (const s of sorted()) {
+      const tr = el("tr", { "data-dbn": s.dbn, class: s.dbn === hlDbn ? "hl" : null });
+      tr.addEventListener("mouseenter", () => setHl(s.dbn));
+      tr.addEventListener("mouseleave", () => setHl(null));
+      const td = el("td", { class: "school" });
+      const a = el("a", { href: s.page_url, target: "_blank", rel: "noopener" }, s.school_name);
+      a.addEventListener("click", (ev) => { ev.preventDefault(); openLink(s.page_url); });
+      td.appendChild(a);
+      const meta = el("span", { class: "meta" });
+      meta.appendChild(el("code", null, s.dbn));
+      const bits = [LEVELS[s.school_level] || s.school_level, s.neighborhood || s.boro].filter(Boolean);
+      if (bits.length) meta.appendChild(document.createTextNode(" · " + bits.join(" · ")));
+      td.appendChild(meta);
+      tr.appendChild(td);
+      for (const m of data.metrics) {
+        const v = s.values[m.id];
+        const c = el("td");
+        const f = fmt(v, m.format);
+        if (f === null) { c.className = "na-cell"; c.textContent = "N/A"; }
+        else {
+          c.textContent = f;
+          if (colYears(m.id).size > 1 && s.years[m.id]) c.appendChild(el("span", { class: "cy" }, s.years[m.id]));
+        }
+        tr.appendChild(c);
+      }
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb);
+    wrap.appendChild(t);
+    return wrap;
+  }
+
+  function setHl(dbn) {
+    hlDbn = dbn;
+    document.querySelectorAll("[data-dbn]").forEach((n) => n.classList.toggle("hl", n.getAttribute("data-dbn") === dbn));
+  }
+
+  function renderFooter() {
+    const f = el("footer");
+    if (data.notes && data.notes.length) {
+      const ul = el("ul");
+      for (const n of data.notes) ul.appendChild(el("li", null, n));
+      f.appendChild(ul);
+    }
+    f.appendChild(el("div", { class: "source" }, data.source || ""));
+    return f;
+  }
+
+  let resizeT = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => { if (data) render(); }, 120);
+  });
+
+  // ---------- Handshake ----------
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "nyc-schools-compare", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+  }).then((res) => {
+    hostCaps = (res && res.hostCapabilities) || {};
+    applyContext((res && res.hostContext) || {});
+    notify("ui/notifications/initialized", {});
+    reportSize();
+  }).catch(() => {
+    setStatus("Could not connect to the host.");
+  });
+})();
+</script>
+</body>
+</html>
