@@ -46,3 +46,10 @@ primary_region = "ewr"
 [[vm]]
   size = "performance-1x"   # same as prod: shared-cpu-1x throttles the pandas cold start
   memory = "2gb"
+
+# Stateless MCP transport for the demo app only. Claude fetches the ui://
+# view in a separate request; with server-held sessions that request got
+# 404 (unknown session) and the view did not render. Nothing here needs
+# sessions (no sampling, no elicitation). Production is unchanged.
+[env]
+  FASTMCP_STATELESS_HTTP = "true"
