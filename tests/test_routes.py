@@ -322,8 +322,29 @@ def test_mcp_endpoint_accepts_bare_path_without_redirect(client):
     for url in ("/mcp", "/mcp/"):
         r = client.post(url, json=init_payload, headers=headers)
         assert r.status_code == 200, f"{url}: expected 200, got {r.status_code} (body: {r.text[:200]})"
-        assert "Mcp-Session-Id" in {k.title() for k in r.headers}
         assert "text/event-stream" in r.headers.get("content-type", "")
+        # The initialize result itself, not a redirect page. (This used to
+        # assert an Mcp-Session-Id header; the server is stateless since
+        # 2026-12-10 and issues none — see the test below.)
+        assert '"serverInfo"' in r.text
+
+
+def test_mcp_transport_is_stateless_so_a_view_can_be_fetched_without_a_session(client):
+    """MCP Apps hosts (claude.ai, LibreChat) fetch a tool's `ui://` view in
+    a separate request that carries no Mcp-Session-Id. A session-holding
+    server answers that with 400 "Missing session ID", and the view never
+    renders — seen on the demo app 2026-12-05. So the transport runs
+    stateless: every request stands alone, no session header is issued or
+    required. Pin it by reading the compare_schools view cold."""
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    read = {
+        "jsonrpc": "2.0", "id": 7, "method": "resources/read",
+        "params": {"uri": "ui://nyc-schools/compare-schools.html"},
+    }
+    r = client.post("/mcp/", json=read, headers=headers)
+    assert r.status_code == 200, f"expected 200, got {r.status_code} (body: {r.text[:200]})"
+    assert "Mcp-Session-Id" not in {k.title() for k in r.headers}
+    assert "text/html;profile=mcp-app" in r.text
 
 
 # ----- MS admission UI: school page + /zoned reframe ---------------------

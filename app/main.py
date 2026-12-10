@@ -180,7 +180,13 @@ class _McpBodyLimitMiddleware:
 
 # Streamable HTTP ASGI sub-app. path="/" makes it serve at the mount point
 # itself, so the canonical URL is /mcp/ (with trailing slash).
-mcp_app = mcp.http_app(path="/")
+# stateless_http=True (2026-12-10): MCP Apps hosts (claude.ai, LibreChat)
+# fetch a tool's ui:// view in a separate request with no Mcp-Session-Id,
+# which a session-holding server rejects with 400 and the view never
+# renders. The data is read-only and every tool call stands alone, so
+# sessions bought nothing. Set in code, not env, so tests run the real
+# mode. Pinned by test_mcp_transport_is_stateless_* in tests/test_routes.py.
+mcp_app = mcp.http_app(path="/", stateless_http=True)
 
 app = FastAPI(
     title="NYC Schools Agentic",

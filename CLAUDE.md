@@ -73,7 +73,8 @@ app/
 │                      WebMCP-annotated forms included via base.html block)
 └── mcp_server/
     ├── __init__.py    re-exports the FastMCP server
-    ├── server.py      thin FastMCP adapter; mounted at /mcp/ over Streamable HTTP.
+    ├── server.py      thin FastMCP adapter; mounted at /mcp/ over stateless Streamable
+    │                  HTTP (no Mcp-Session-Id: MCP Apps hosts fetch ui:// views cold).
     │                  21 tools + 1 prompt (iep_or_special_needs) — 17 curated
     │                  plus 4 dynamic-discovery (list_*_metrics, get_*_metric),
     │                  + 1 ui:// resource (MCP Apps)
