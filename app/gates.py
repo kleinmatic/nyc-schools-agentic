@@ -5,8 +5,12 @@ Two pure-ASGI middlewares, both dormant until their env var is set — so
 local dev, tests, and CI are unchanged until `fly secrets set` arms them:
 
 - McpAccessGateMiddleware: with a token configured, every /mcp/*
-  request must carry `X-Schools-Token: <value>` or gets a clean 401.
-  Tokens come from the legacy single MCP_ACCESS_TOKEN and/or the
+  request must carry `X-Schools-Token: <value>` or
+  `Authorization: Bearer <value>` or gets a clean 401. Bearer was added
+  2026-12-10 because a claude.ai custom connector can send a static key
+  only under `authorization` (as "Bearer"), `x-api-key` or
+  `x-auth-token`; LibreChat can send any header; Bearer is the one every
+  chat client can send. Tokens come from the legacy single MCP_ACCESS_TOKEN and/or the
   per-consumer MCP_ACCESS_TOKENS set (comma-separated id:secret) — the
   gate accepts any of them, so one consumer can be revoked without
   disturbing the rest, and both env vars together give a dual-valid
@@ -36,6 +40,8 @@ _MCP_TOKEN_ENV = "MCP_ACCESS_TOKEN"    # legacy single shared token
 _MCP_TOKENS_ENV = "MCP_ACCESS_TOKENS"  # per-consumer set: comma-separated id:secret
 _EDGE_TOKEN_ENV = "EDGE_TOKEN"
 _MCP_HEADER = b"x-schools-token"
+_AUTHORIZATION = b"authorization"
+_BEARER = "bearer"
 _EDGE_HEADER = b"x-edge-token"
 _HEALTH_PATH = "/healthz"  # matches fly.toml [[http_service.checks]]
 
@@ -92,16 +98,31 @@ def mcp_gate_armed() -> bool:
     return bool(_accepted_mcp_tokens())
 
 
-def matched_mcp_token_id(scope) -> str | None:
-    """The consumer id whose token the request carries, or None. Returned
-    separately from the boolean so a future audit-log line can attribute a
-    call to a consumer."""
-    supplied = _header(scope, _MCP_HEADER)
-    if not supplied:
+def _bearer_token(scope) -> str | None:
+    """The token in `Authorization: Bearer <token>`, or None when the header
+    is absent, carries another scheme (Basic, ...), or has no scheme at all.
+    The scheme compares case-insensitively (RFC 9110 §11.1)."""
+    value = _header(scope, _AUTHORIZATION)
+    if not value:
         return None
-    for cid, secret in _accepted_mcp_tokens():
-        if _token_matches(supplied, secret):
-            return cid
+    scheme, _, token = value.strip().partition(" ")
+    if scheme.lower() != _BEARER:
+        return None
+    return token.strip() or None
+
+
+def _supplied_mcp_tokens(scope) -> list[str]:
+    return [t for t in (_header(scope, _MCP_HEADER), _bearer_token(scope)) if t]
+
+
+def matched_mcp_token_id(scope) -> str | None:
+    """The consumer id whose token the request carries (in either accepted
+    header), or None. Returned separately from the boolean so a future
+    audit-log line can attribute a call to a consumer."""
+    for supplied in _supplied_mcp_tokens(scope):
+        for cid, secret in _accepted_mcp_tokens():
+            if _token_matches(supplied, secret):
+                return cid
     return None
 
 
@@ -138,8 +159,9 @@ class McpAccessGateMiddleware:
             return await self.app(scope, receive, send)
         await _send_response(
             send, 401,
-            b'{"detail":"This MCP endpoint requires an access token: send an '
-            b'X-Schools-Token header. Contact the site owner for access."}',
+            b'{"detail":"This MCP endpoint requires an access token: send it as '
+            b'X-Schools-Token: <token> or Authorization: Bearer <token>. '
+            b'Contact the site owner for access."}',
             content_type=b"application/json",
         )
 

@@ -96,6 +96,37 @@ def test_mcp_gate_dual_valid_during_cutover(client, monkeypatch):
     assert _post_mcp(client, {"X-Schools-Token": "new-pub"}).status_code == 200
 
 
+def test_mcp_gate_accepts_bearer_token(client, monkeypatch):
+    """A claude.ai custom connector sends a static key only as
+    `Authorization: Bearer <key>` (or x-api-key / x-auth-token, header names
+    Anthropic has approved); LibreChat can send any header. Bearer is the
+    one both chat clients can send, so the gate honors the same secrets
+    there. Scheme match is case-insensitive per RFC 9110; a bare value or
+    another scheme is not a Bearer token and is rejected."""
+    monkeypatch.delenv("MCP_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("MCP_ACCESS_TOKENS", "claude:claude-secret,publisher:pub-secret")
+    assert _post_mcp(client, {"Authorization": "Bearer claude-secret"}).status_code == 200
+    assert _post_mcp(client, {"Authorization": "bearer pub-secret"}).status_code == 200
+    assert _post_mcp(client, {"Authorization": "Bearer wrong"}).status_code == 401
+    assert _post_mcp(client, {"Authorization": "claude-secret"}).status_code == 401
+    assert _post_mcp(client, {"Authorization": "Basic claude-secret"}).status_code == 401
+
+
+def test_mcp_gate_401_names_both_headers(client, monkeypatch):
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", MCP_TOKEN)
+    detail = _post_mcp(client).json()["detail"]
+    assert "X-Schools-Token" in detail and "Authorization: Bearer" in detail
+
+
+def test_direct_mcp_with_bearer_token_bypasses_edge(client, monkeypatch):
+    """Same bypass as X-Schools-Token: a valid Bearer caller hitting the
+    origin directly is an MCP client, never redirected to HTML."""
+    monkeypatch.setenv("EDGE_TOKEN", EDGE_TOKEN)
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", MCP_TOKEN)
+    r = _post_mcp(client, {"Authorization": f"Bearer {MCP_TOKEN}"})
+    assert r.status_code == 200
+
+
 # ----- edge lockdown -----
 
 def test_edge_lockdown_redirects_direct_get(client, monkeypatch):
