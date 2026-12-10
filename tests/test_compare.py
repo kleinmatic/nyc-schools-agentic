@@ -1,11 +1,12 @@
 """compare_schools service + the MCP Apps view that renders it."""
+import json
 import re
 
 import pytest
 from fastmcp import Client
 
 from app.mcp_server import mcp
-from app.mcp_server.server import COMPARE_VIEW_URI
+from app.mcp_server.server import COMPARE_VIEW_URI, ON_SCREEN_NOTE
 from app.services.analytics import _beds_to_str, _compute_metric
 from app.services.compare import compare_schools
 from app import data
@@ -167,6 +168,31 @@ async def test_compare_tool_returns_structured_content(mcp_client):
     sc = r.structured_content
     assert [s["dbn"] for s in sc["schools"]] == ["02M475", "13K430"]
     assert sc["metrics"] and sc["source"]
+
+
+async def test_compare_tool_text_tells_the_model_the_view_is_on_screen(mcp_client):
+    """LibreChat and other hosts hand the model only the result's text
+    content; structuredContent and _meta go to the App view. Without a
+    note in the text, the model repeats the on-screen table as markdown.
+    The note is unconditional (the server cannot see the host's
+    capabilities on a stateless transport) and the figures stay in the
+    text so the model can still answer follow-up questions."""
+    r = await mcp_client.call_tool("compare_schools", {"schools": ["02M475", "13K430"]})
+    [block] = r.content
+    text = block.text
+    assert text.startswith(ON_SCREEN_NOTE)
+    assert "Do not repeat" in ON_SCREEN_NOTE
+    assert "table and chart" in ON_SCREEN_NOTE
+    figures = json.loads(text[len(ON_SCREEN_NOTE):])
+    assert figures == r.structured_content
+    assert [s["dbn"] for s in figures["schools"]] == ["02M475", "13K430"]
+
+
+async def test_compare_tool_keeps_its_output_schema(mcp_client):
+    # Returning a ToolResult drops the inferred schema; the tool declares it.
+    tool = next(t for t in await mcp_client.list_tools() if t.name == "compare_schools")
+    assert tool.outputSchema is not None
+    assert {"schools", "metrics", "unmatched", "notes", "source"} <= set(tool.outputSchema["properties"])
 
 
 async def test_compare_tool_count_error_reaches_agent(mcp_client):

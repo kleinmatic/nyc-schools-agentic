@@ -11,6 +11,8 @@ from fastmcp import FastMCP
 from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
+from fastmcp.tools.tool import ToolResult
+from mcp.types import TextContent
 from pydantic import BaseModel, BeforeValidator, Field
 
 from ..services.analytics import (
@@ -699,8 +701,28 @@ class _CompareArgAliases(Middleware):
 mcp.add_middleware(_CompareArgAliases())
 
 
-@tool(app=AppConfig(resource_uri=COMPARE_VIEW_URI))
-def compare_schools(schools: SchoolList) -> SchoolComparison:
+# Hosts pass the model only the result's text content; `structuredContent`
+# and `_meta` go to the App view (LibreChat v0.8.9 formatToolContent, and
+# claude.ai behaves the same). Nothing tells the model a view rendered, so
+# it repeats the on-screen table as markdown. This line, first in the
+# text, is the only channel to the model. It is unconditional: on the
+# stateless transport the server never sees the host's `initialize`
+# capabilities at tools/call time, so it cannot tell an App host from a
+# plain one. The figures follow the note so the model can still reason
+# about them and answer follow-up questions.
+ON_SCREEN_NOTE = (
+    "This result is displayed to the user as an interactive table and chart "
+    "above your reply. Do not repeat its figures in a table or list. In 2-4 "
+    "sentences, say what stands out and what to ask next. The figures follow "
+    "for your own reference.\n\n"
+)
+
+
+@tool(
+    app=AppConfig(resource_uri=COMPARE_VIEW_URI),
+    output_schema=SchoolComparison.model_json_schema(),
+)
+def compare_schools(schools: SchoolList) -> ToolResult:
     """Compare 2-6 NYC schools side by side. The one argument is
     `schools`: a list of DBNs ("02M475") or names ("Stuyvesant",
     "Brooklyn Tech"), e.g. {"schools": ["02M475", "13K430"]}. DBNs are
@@ -715,10 +737,14 @@ def compare_schools(schools: SchoolList) -> SchoolComparison:
     year it describes; `notes` lists the caveats that apply, and
     `unmatched` lists inputs that matched no school.
 
-    In hosts that support MCP Apps the result renders as an interactive
-    table and chart, with links to each school's page; describe the
-    differences in words rather than repeating the table."""
-    return _compare_schools(schools)
+    The result renders for the user as an interactive table and chart
+    with links to each school's page. Do not repeat the table; say in a
+    few sentences what stands out."""
+    result = _compare_schools(schools)
+    return ToolResult(
+        content=[TextContent(type="text", text=ON_SCREEN_NOTE + result.model_dump_json())],
+        structured_content=result.model_dump(mode="json"),
+    )
 
 
 # ----- Dynamic capability discovery (services/metrics.py) -----
