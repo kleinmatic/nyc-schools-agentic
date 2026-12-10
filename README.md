@@ -52,7 +52,7 @@ The same FastAPI process serves an [**MCP**](https://modelcontextprotocol.io) en
 
 - **Production:** `https://nycschools.datatribune.io/mcp/`
 - **Local:** `http://localhost:8000/mcp/` (after `uv run uvicorn app.main:app --reload`)
-- **Auth:** an access token is required in production — send it on every `/mcp/` request as either header `X-Schools-Token: <token>` or `Authorization: Bearer <token>` (requests without one get `401`). Bearer is for clients that can only send standard credential headers: in a claude.ai custom connector choose sign-in method "API key", paste the token, and send as "Authorization: Bearer"; in LibreChat put either header under `headers:`. Tokens are issued by the site owner. Locally the gate is dormant: with `MCP_ACCESS_TOKEN` unset, `http://localhost:8000/mcp/` needs no header.
+- **Auth:** an access token is required in production — send it on every `/mcp/` request as either header `X-Schools-Token: <token>` or `Authorization: Bearer <token>` (requests without one get `401`). Bearer is for clients that can only send standard credential headers: in a claude.ai custom connector choose sign-in method "API key", paste the token, and send as "Authorization: Bearer"; in LibreChat put either header under `headers:` and set `requiresOAuth: false` (see "Connect from LibreChat"). Tokens are issued by the site owner. Locally the gate is dormant: with `MCP_ACCESS_TOKEN` unset, `http://localhost:8000/mcp/` needs no header.
 - **Rate limit:** 2 requests/sec sustained per IP, 120-request burst, across the site and `/mcp/` alike. Over-limit responses are `429` with a `Retry-After` header and an `X-RateLimit-Policy` header stating the policy. Tunable via `RATE_LIMIT_RATE` / `RATE_LIMIT_BURST` env vars.
 - **Source (AGPL §13):** [github.com/kleinmatic/nyc-schools-agentic](https://github.com/kleinmatic/nyc-schools-agentic) — the MCP tool definitions live in [`app/mcp_server/server.py`](./app/mcp_server/server.py).
 
@@ -202,16 +202,23 @@ To remove: `claude mcp remove nyc-schools` (add `--scope user` if that's where y
 Add to `librechat.yaml`:
 
 ```yaml
+mcpSettings:
+  apps: true            # v0.8.9+: renders the compare_schools view inline
 mcpServers:
   nyc-schools:
     type: streamable-http
     url: https://nycschools.datatribune.io/mcp/
+    requiresOAuth: false  # see below
     headers:
-      X-Schools-Token: "<your access token>"
-    timeout: 30000
+      Authorization: "Bearer ${NYC_SCHOOLS_MCP_TOKEN}"   # or X-Schools-Token: "${NYC_SCHOOLS_MCP_TOKEN}"
+    timeout: 60000
 ```
 
-Restart LibreChat; the four tools appear in the model's tool list.
+`${VAR}` is read from the LibreChat api process's environment, so the token never sits in the file.
+
+`requiresOAuth: false` is required. LibreChat's startup probe sends no headers, gets this server's `401`, and treats that as an OAuth server: it loads no tools and the log says `OAuth Required: true` (seen on v0.8.9, 2026-12-10). The cause is `MCP_OAUTH_ON_AUTH_ERROR`, which LibreChat defaults to true when unset, so every v0.8.9 install is affected. Set the per-server flag rather than turning that env var off, which would also break detection for real OAuth servers.
+
+Restart LibreChat; the 21 tools appear in the model's tool list.
 
 ### Connect from Claude Desktop
 
