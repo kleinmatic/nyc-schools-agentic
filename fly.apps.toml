@@ -1,0 +1,55 @@
+# Separate Fly app for the MCP Apps demo (branch mcp-apps-compare), following
+# fly.mcpui-test.toml on branch mcp-ui-test. NOT production: production is
+# `nycschools` in fly.toml.
+#
+# Always pass this file explicitly — a bare `fly deploy` reads fly.toml and
+# would deploy this branch over production:
+#
+#   fly apps create nycschools-apps
+#   fly deploy --config fly.apps.toml --remote-only \
+#     --build-arg COMMIT_SHA=$(git rev-parse HEAD)
+#
+# No secrets are set on this app on purpose: with MCP_ACCESS_TOKEN(S) and
+# EDGE_TOKEN unset, the gates in app/gates.py are dormant, so /mcp/ is open
+# (public read-only data). A claude.ai custom connector cannot send
+# X-Schools-Token, so add it with "No sign-in". The per-IP rate limiter still
+# applies. /healthz answers before warm_caches() ends (~40 s after boot), so
+# wait about a minute after a deploy before the first demo query.
+# Destroy it after the demo:
+#
+#   fly apps destroy nycschools-apps
+app = "nycschools-apps"
+primary_region = "ewr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"     # keep it warm for a live demo
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 25
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[[vm]]
+  size = "performance-1x"   # same as prod: shared-cpu-1x throttles the pandas cold start
+  memory = "2gb"
+
+# Stateless MCP transport for the demo app only. Claude fetches the ui://
+# view in a separate request; with server-held sessions that request got
+# 404 (unknown session) and the view did not render. Nothing here needs
+# sessions (no sampling, no elicitation). Production is unchanged.
+[env]
+  FASTMCP_STATELESS_HTTP = "true"

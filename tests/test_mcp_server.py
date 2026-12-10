@@ -41,6 +41,8 @@ async def test_list_tools_returns_all_registered_tools(mcp_client):
         "list_neighborhood_metrics",
         "get_school_metric",
         "get_neighborhood_metric",
+        # MCP Apps: renders an interactive comparison view.
+        "compare_schools",
     }
 
 
