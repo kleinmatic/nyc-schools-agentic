@@ -411,6 +411,29 @@ def test_side_panel_ships_on_every_page_and_follows_the_browser_tier(client):
     assert "root.classList.add('wm-tier-b')" in body
 
 
+def test_side_panel_shows_a_working_indicator_from_submit_to_first_token():
+    """On-device model calls take seconds with nothing on screen: session
+    creation before the first note, each constrained prompt, and the time
+    to the first streamed token. One animated indicator appears the
+    moment the question is sent and stays, with the current step named,
+    until the answer starts; it stands still under prefers-reduced-motion."""
+    from pathlib import Path
+
+    body = (Path(__file__).parent.parent / "app/web/templates/partials/_chat_panel.html").read_text()
+    css, script = body.split("<script>", 1)
+    assert ".dt-chat-working::before" in css
+    assert "@keyframes dt-spin" in css
+    assert "@media (prefers-reduced-motion: reduce)" in css
+    # Created in the submit handler, before answer() builds the sessions.
+    submit = script[script.index("form.addEventListener('submit'"):]
+    assert submit.index("working(") < submit.index("await answer(")
+    for step in ("Thinking…", "Choosing a tool…", "Running ${tool.name}…", "Writing the answer…"):
+        assert step in script, step
+    # Removed when the first token arrives, not before the stream starts.
+    stream = script[script.index("for await (const chunk of session.promptStreaming"):]
+    assert stream.index("note.remove()") < stream.index("bubble.textContent = turn.text")
+
+
 def test_homepage_carries_one_webmcp_line_per_browser_tier(client):
     """The homepage sends all three WebMCP lines; the tier class picks one
     with CSS. Line A is the visible default, so readers without JavaScript

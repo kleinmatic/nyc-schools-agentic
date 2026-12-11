@@ -82,6 +82,15 @@
   .dt-chat-user { align-self: flex-end; max-width: 85%; background: #efefef; color: #000; padding: 0.5rem 0.75rem; border-radius: 0.75rem 0.75rem 0.15rem 0.75rem; white-space: pre-wrap; }
   .dt-chat-bot { max-width: 95%; white-space: pre-wrap; }
   .dt-chat-note { font-size: 0.75rem; color: #6b6b6b; }
+  /* The working indicator: a turning ring before the current step's name.
+     On-device model calls take seconds with nothing else on screen. */
+  .dt-chat-working { display: flex; align-items: center; gap: 0.5rem; }
+  .dt-chat-working::before { content: ""; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%;
+    border: 2px solid #c8c8c8; border-top-color: #333; animation: dt-spin 0.9s linear infinite; }
+  @keyframes dt-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .dt-chat-working::before { animation: none; border-top-color: #c8c8c8; }
+  }
   .dt-chat-error { color: #b91c1c; }
   .dt-chat-tool { font-size: 0.75rem; border: 1px solid #c8c8c8; border-radius: 0.5rem; background: #fafafa; }
   .dt-chat-tool summary { cursor: pointer; padding: 0.35rem 0.6rem; color: #6d28d9; overflow-wrap: anywhere; }
@@ -360,7 +369,17 @@
   }
   starters.hidden = turns.length > 0;
 
-  async function answer(question) {
+  // One indicator for the whole question: created on submit, renamed at
+  // each step, removed when the first token of the answer arrives.
+  function working(text) {
+    const note = el('div', 'dt-chat-note dt-chat-working', text);
+    note.setAttribute('role', 'status');
+    panelLog.append(note);
+    scrollDown();
+    return note;
+  }
+
+  async function answer(question, note) {
     // Chrome's tool objects keep their fields on the prototype, so a
     // spread copy comes back empty. Read each field by name.
     const tools = (await pageTools()).map((t) => ({
@@ -393,9 +412,7 @@
     });
     statusLine.textContent = 'Chrome\u2019s on-device model is ready. ' + toolSource;
     try {
-      const working = el('div', 'dt-chat-note', 'Choosing a tool…');
-      panelLog.append(working);
-      scrollDown();
+      note.textContent = 'Choosing a tool…';
       // Two small constrained prompts. One prompt with a schema that held
       // every tool's arguments made the model choose "none" too often.
       const picked = JSON.parse(await router.prompt(
@@ -418,7 +435,7 @@
       const turn = { role: 'assistant', text: '' };
       let followUp;
       if (tool) {
-        working.textContent = `Running ${tool.name}…`;
+        note.textContent = `Running ${tool.name}…`;
         const raw = await runTool(tool.handle, picked.arguments || {});
         const result = raw == null ? 'The tool returned no data.' : (typeof raw === 'string' ? raw : JSON.stringify(raw));
         turn.tool = { name: tool.name, args: picked.arguments || {}, result: result.slice(0, 6000) };
@@ -437,14 +454,17 @@
           'If it does not, say in one sentence that you can look up a school by name, the schools an address is zoned for, or the schools in a neighborhood' +
           (isSchoolPage ? ', and that you can read the data for the school on this page.' : '.') + ' Do not state new facts about schools.';
       }
-      working.remove();
+      note.textContent = 'Writing the answer…';
       const bubble = el('div', 'dt-chat-bot');
       panelLog.append(bubble);
       for await (const chunk of session.promptStreaming(followUp)) {
+        // The first token can take seconds after a long tool result.
+        note.remove();
         turn.text += chunk;
         bubble.textContent = turn.text;
         scrollDown();
       }
+      note.remove();  // also when the stream yields nothing
       turn.text = turn.text.trim();
       bubble.textContent = turn.text;
       if (turn.links && turn.links.length) panelLog.append(linksNode(turn.links));
@@ -466,10 +486,11 @@
     turns.push(asked);
     draw(asked);
     scrollDown();
+    const note = working('Thinking…');
     try {
-      turns.push(await answer(question));
+      turns.push(await answer(question, note));
     } catch (err) {
-      panelLog.querySelectorAll('.dt-chat-note').forEach((n) => n.remove());
+      note.remove();
       const failed = { role: 'assistant', text: `The model did not answer. ${err.name}: ${err.message}`, error: true };
       turns.push(failed);
       draw(failed);
